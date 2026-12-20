@@ -34,6 +34,8 @@ class Bar {
         return w!=IntPtr.Zero&&GetWindowRect(w,out r)?r.L-Bounds.Left:Bounds.Width;
     }
     public List<Rectangle> Gaps=new List<Rectangle>();
+    delegate bool VisitWindow(IntPtr w,IntPtr data);
+    [DllImport("user32.dll")]static extern bool EnumWindows(VisitWindow visit,IntPtr data);
     public void Measure(){
         var buttons=new List<Rectangle>();
         int end=Tray();
@@ -42,6 +44,16 @@ class Bar {
             else if(t=="ControlType.Button"||t=="ControlType.ListItem")buttons.Add(r);
         });
         if(buttons.Count==0||end>=Bounds.Width)return;
+        // Respect other small desktop widgets in the taskbar band.
+        EnumWindows((w,data)=>{
+            Rect r;
+            if(w!=Handle&&IsWindowVisible(w)&&GetWindowRect(w,out r)&&
+                r.T>=Bounds.Top-2&&r.B<=Bounds.Bottom+2&&r.B-r.T>=Bounds.Height/3&&
+                r.R-r.L>8&&r.R-r.L<Bounds.Width/2&&Bounds.IntersectsWith(r.Bounds)){
+                buttons.Add(new Rectangle(r.L-Bounds.Left,0,r.R-r.L,Bounds.Height));
+            }
+            return true;
+        },IntPtr.Zero);
         buttons.Sort((a,b)=>a.Left.CompareTo(b.Left));
         int left=0;
         foreach(var b in buttons){

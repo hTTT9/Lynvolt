@@ -9,7 +9,7 @@ class BarProbe{
     [DllImport("user32.dll")]static extern int GetClassName(IntPtr w,System.Text.StringBuilder s,int n);
     [DllImport("user32.dll")]static extern IntPtr GetWindow(IntPtr w,int command);
     [DllImport("user32.dll")]static extern int GetWindowThreadProcessId(IntPtr w,out int pid);
-    static string Class(IntPtr w){var s=new System.Text.StringBuilder(256);GetClassName(w,s,256);int pid;GetWindowThreadProcessId(w,out pid);return s.ToString()+" "+pid;}
+    static string Class(IntPtr w){var s=new System.Text.StringBuilder(256);GetClassName(w,s,256);int pid;GetWindowThreadProcessId(w,out pid);Bar.Rect r;Bar.GetWindowRect(w,out r);return s.ToString()+" "+pid+" "+r.Bounds;}
     static void Main(string[] args){
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         foreach(var b in Bar.Find()){
