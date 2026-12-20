@@ -98,6 +98,45 @@ class Checks {
         Check(copy.Shown.Length==0&&copy.Pins.Length==0,"empty selection");
         copy.Arrange(2,1);Check(copy.Selected==4&&copy.Pins.Single()==4,"restore single pin");
         Check(Dock.Place(gap,96,0,0,0,1).Width==66&&Dock.Place(gap,96,0,0,0,5).Width==330,"variable width");
+        Check(Radio.Identify("046d:c548",new ushort[]{2,0xff00,20,20,0})==Radio.Family.Logitech,"Bolt HID++ long report");
+        Check(Radio.Identify("046d:c548",new ushort[]{2,1,20,20,0})==Radio.Family.None,"ignore ordinary HID interfaces");
+        Check(Radio.Identify("046d:ffff",new ushort[]{2,0xff00,20,20,0})==Radio.Family.None,"reject unknown PID");
+        Check(Radio.Identify("37b0:000e",new ushort[]{0,65535,0,0,65})==Radio.Family.DriverCore,"Aurora interface");
+        Check(Radio.Identify("0c45:fdfd",new ushort[]{1,0xff80,33,33,0})==Radio.Family.Sonix,"Sonix interface");
+        Check(Radio.Identify("03f0:02cc",new ushort[]{1,0x1c0,65,65,0})==Radio.Family.Cloud,"Cloud III S interface");
+        var cloud=new byte[]{12,2,3,1,0,6,87};
+        Check(Radio.CloudLevel(cloud)==87,"Cloud wireless reply");
+        cloud[6]=255;Check(Radio.CloudLevel(cloud)<0,"Cloud offline");
+        cloud[6]=0;Check(Radio.CloudLevel(cloud)<0,"Cloud echo");
+        cloud[6]=42;cloud[5]=13;Check(Radio.CloudLevel(cloud)<0,"ignore unrelated opcode");
+        Check(Radio.CloudLevel(new byte[6])<0,"truncated headset report");
+        var logi=Radio.Logitech(2,q=>{
+            var r=new byte[20];Array.Copy(q,r,4);
+            if(q[1]!=2||q[0]!=17)throw new Exception("bad slot or report");
+            if(q[2]==0&&q[4]==16&&q[5]==4)r[4]=7;
+            else if(q[2]==7&&q[3]<16)r[5]=2;
+            else if(q[2]==7&&q[3]>>4==1){r[4]=73;r[6]=1;}
+            else if(q[2]==0&&q[5]==5)r[4]=4;
+            else if(q[2]==4&&q[3]<16)r[4]=5;
+            else if(q[2]==4)Encoding.ASCII.GetBytes("Glide").CopyTo(r,4);
+            return r;
+        });
+        Check(logi!=null&&logi.Level==73&&logi.Power&&logi.Name=="Glide","HID++ unified battery and device name");
+        Check(Radio.Logitech(1,q=>null)==null,"no receiver reply");
+        Check(Radio.Logitech(1,q=>{var r=(byte[])q.Clone();r[1]=2;return r;})==null,"wrong receiver slot");
+        var legacy=Radio.Logitech(1,q=>{
+            var r=new byte[20];Array.Copy(q,r,4);
+            if(q[2]==0&&q[4]==16&&q[5]==0)r[4]=11;
+            if(q[2]==11)r[4]=62;
+            return r;
+        });
+        Check(legacy.Level==62&&!legacy.Power,"HID++ battery 1000 fallback");
+        logi.Id="usb:Logitech:test";
+        hub.Merge(null,now,alerts,new System.Collections.Generic.List<SystemBattery>{logi});
+        Check(hub.Devices.Last().Power&&hub.Devices.Last().Level==73,"USB independent of system scan");
+        hub.Devices[0].Pending=true;hub.Devices[0].Visible=false;
+        var clean=new Hub(true);clean.LoadRows(hub.Serialize());
+        Check(!clean.Listed.Contains(0)&&clean.Listed.Contains(5),"pending profiles stay hidden");
         Console.WriteLine("{0} passed",count);
     }
 }

@@ -90,8 +90,12 @@ abstract class Surface : Form {
             g.DrawString(text,font,brush,new RectangleF(x,y-size,width,size*2),f);
         }
     }
+    protected string Badge(int i){
+        var key=h.Devices[i].Key;
+        return (key!=null&&key.StartsWith("usb:")?"U":"W")+(i-2);
+    }
     protected void DeviceGlyph(int i,float x,float y,float size,Color c){
-        if(i>=3){Txt("W"+(i-2),x,y+size/2,size,size*.53f,c,true,1);return;}
+        if(i>=3){Txt(Badge(i),x,y+size/2,size,size*.53f,c,true,1);return;}
         var st=g.Save();g.TranslateTransform(x,y);g.ScaleTransform(size/32,size/32);
         using(var p=new Pen(c,2.2f)){
             if(i==0){
@@ -135,7 +139,7 @@ class Strip:Surface {
                 else if(h.Icons==1){
                     using(var pen=new Pen(LineColor,3))g.DrawEllipse(pen,x+6,10,14,14);
                     using(var pen=new Pen(c,3))g.DrawArc(pen,x+6,10,14,14,-90,Math.Max(1,d.Level*3.6f));
-                }else Txt(k<3?new[]{"Н","М","К"}[k]:"W"+(k-2),x+3,16,20,13,c,true,1);
+                }else Txt(k<3?new[]{"Н","М","К"}[k]:Badge(k),x+3,16,20,13,c,true,1);
             }
             string value=d.Level<0?"–":(d.Live?"":"~")+d.Level+(full?"%":"");
             Txt(value,x+start,16,cell-start,value.Length>4?11:value.Length==4?12:14,d.Live&&!d.Power&&d.Level<=h.Threshold?Red:small?c:White,true,1);

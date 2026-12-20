@@ -15,6 +15,7 @@ class SystemBattery {
     [DllImport("setupapi.dll",CharSet=CharSet.Unicode)] static extern bool SetupDiGetDeviceInstanceId(IntPtr set,ref Device dev,StringBuilder id,int length,out uint size);
     public string Id,Name;
     public int Level;
+    public bool Power;
     public static SystemBattery[] Scan(){
         var result=new List<SystemBattery>();
         var key=new Key{fmt=new Guid("104EA319-6EE2-4701-BD47-8DDBF425BBE5"),id=2};

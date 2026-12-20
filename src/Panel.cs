@@ -50,7 +50,7 @@ class Panel:Surface {
         }
         if(Tab==6&&y>=188&&y<488&&x>=22&&x<494){
             int row=page*5+(y-188)/60;
-            if(row<h.Order.Count)return 100+row*5+(x<264?4:x<319?0:x<389?1:x<439?2:3);
+            if(row<h.Listed.Count)return 100+row*5+(x<264?4:x<319?0:x<389?1:x<439?2:3);
         }
         if(Tab==6&&y>=520&&x>=22&&x<494)return x<153?26:x>360?27:93;
         if(Tab==2&&x>=40&&x<476){
@@ -63,14 +63,14 @@ class Panel:Surface {
     protected override void Clicked(int id){
         if(id>=100){
             int row=(id-100)/5,action=(id-100)%5;
-            if(row>=h.Order.Count)return;
-            int k=h.Order[row];
+            if(row>=h.Listed.Count)return;
+            int k=h.Listed[row];
             if(action==4){
                 if(!h.Devices[k].Visible)h.Arrange(row,0);
                 h.Selected=k;Tab=0;
             }else{
                 h.Arrange(row,action);
-                page=h.Order.IndexOf(k)/5;
+                page=h.Listed.IndexOf(k)/5;
             }
             h.RefreshTray();h.Bars.Layout();h.Bars.Refresh();h.Save();Invalidate();return;
         }
@@ -94,7 +94,7 @@ class Panel:Surface {
         if(id==24)Tab=5;
         if(id==25){Tab=6;page=0;h.Poll(true);}
         if(id==26&&page>0)page--;
-        if(id==27&&(page+1)*5<h.Order.Count)page++;
+        if(id==27&&(page+1)*5<h.Listed.Count)page++;
         if(id==51){h.CheckUpdates=!h.CheckUpdates;}
         if(id==52)h.Update.Check(true);
         if(id==90||id==92){
@@ -150,7 +150,7 @@ class Panel:Surface {
     void Overview(){
         var slots=OverviewSlots();
         if(slots.Length==0){
-            Txt("Устройства скрыты",22,255,472,22,White,true,1);
+            Txt(h.Listed.Count==0?"Поиск устройств…":"Устройства скрыты",22,255,472,22,White,true,1);
             Box(Mint,99,290,318,48,13);Txt("Выбрать устройства",99,313,318,16,Bg,true,1);return;
         }
         for(int i=0;i<slots.Length;i++){
@@ -344,11 +344,15 @@ class Panel:Surface {
     }
     void More(){
         Txt("Мой список",25,143,242,20,White,true);
+        if(h.Listed.Count==0){
+            Txt("Пока нет показаний",22,260,472,19,White,true,1);
+            Txt("Подключите приёмник и разбудите устройство",22,304,472,15,Soft,false,1);
+        }
         Txt("Окно",263,167,56,13,Soft,true,1);
         Txt("Виджет",319,167,70,13,Soft,true,1);
         Txt("Порядок",389,167,105,13,Soft,true,1);
-        for(int i=0;i<5&&page*5+i<h.Order.Count;i++){
-            int row=page*5+i,k=h.Order[row],y=188+i*60;
+        for(int i=0;i<5&&page*5+i<h.Listed.Count;i++){
+            int row=page*5+i,k=h.Listed[row],y=188+i*60;
             var d=h.Devices[k];var c=Accent[k%3];
             Box(Card,22,y,472,55,13);
             DeviceGlyph(k,34,y+13,28,c);
@@ -362,15 +366,15 @@ class Panel:Surface {
             }
             for(int j=0;j<2;j++){
                 int x=391+j*49;
-                bool ok=j==0?row>0:row<h.Order.Count-1;
+                bool ok=j==0?row>0:row<h.Listed.Count-1;
                 if(ok)Box(Hot==100+row*5+2+j?LineColor:Bg,x,y+8,43,39,10);
                 Txt(j==0?"↑":"↓",x,y+25,43,21,ok?White:LineColor,true,1);
             }
         }
         Txt(h.ScanFailed?"Не удалось прочитать данные Windows":"Нажмите на название, чтобы открыть историю",22,501,472,14,Soft,false,1);
         Txt("‹ Назад",22,548,131,15,page>0?Mint:Soft,true,1);
-        Box(Mint,155,525,205,45,11);Txt("Готово   "+(page+1)+" / "+((h.Order.Count+4)/5),155,547,205,15,Bg,true,1);
-        Txt("Далее ›",360,548,134,15,(page+1)*5<h.Order.Count?Mint:Soft,true,1);
+        Box(Mint,155,525,205,45,11);Txt("Готово   "+(page+1)+" / "+Math.Max(1,(h.Listed.Count+4)/5),155,547,205,15,Bg,true,1);
+        Txt("Далее ›",360,548,134,15,(page+1)*5<h.Listed.Count?Mint:Soft,true,1);
     }
     void About(){
         Box(Card,22,134,472,419,21);

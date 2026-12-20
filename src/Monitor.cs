@@ -12,12 +12,12 @@ using System.Reflection;
 [assembly: AssemblyCompany("hTTT9")]
 [assembly: AssemblyProduct("Lynvolt")]
 [assembly: AssemblyTitle("Lynvolt")]
-[assembly: AssemblyVersion("3.5.0.0")]
-[assembly: AssemblyFileVersion("3.5.0.0")]
+[assembly: AssemblyVersion("3.6.0.0")]
+[assembly: AssemblyFileVersion("3.6.0.0")]
 namespace Lynvolt {
 class Reading {
     public string Name,Key;
-    public bool Visible=true,Pinned=true;
+    public bool Visible=true,Pinned=true,Pending;
     public bool Present, Live, Power, Alerted;
     public int Level=-1;
     public long Time;
@@ -37,6 +37,7 @@ class Reading {
     }
     public string Percent {get{return Level<0?"—":Level+"%";}}
     public string Status {get{
+        if(Key!=null&&Key.StartsWith("usb:"))return !Live?"Нет ответа USB":Power?"Заряжается":"USB · экспериментально";
         if(Key!=null)return Live?"Данные Windows":"Нет данных Windows";
         if(!Present)return "Нет приёмника";
         if(!Live)return "Ожидание ответа";
@@ -73,12 +74,14 @@ class Hub : ApplicationContext {
     public Updates Update;
     public bool CheckUpdates=true;
     public readonly List<int> Order=new List<int>{0,1,2};
+    public List<int> Listed {get{return Order.Where(k=>!Devices[k].Pending).ToList();}}
     public int[] Shown {get{return Order.Where(k=>Devices[k].Visible).ToArray();}}
     public int[] Pins {get{return Order.Where(k=>Devices[k].Pinned&&Devices[k].Visible).ToArray();}}
     public bool ScanFailed;
     public void Arrange(int row,int action){
-        if(row<0||row>=Order.Count)return;
-        int k=Order[row];var d=Devices[k];
+        var listed=Listed;
+        if(row<0||row>=listed.Count)return;
+        int k=listed[row];var d=Devices[k];
         if(action==0){
             d.Visible=!d.Visible;
             if(!d.Visible)d.Pinned=false;
@@ -87,23 +90,25 @@ class Hub : ApplicationContext {
             if(d.Pinned)d.Visible=true;
         }else{
             int to=row+(action==2?-1:1);
-            if(to<0||to>=Order.Count)return;
-            Order[row]=Order[to];Order[to]=k;
+            if(to<0||to>=listed.Count)return;
+            int left=Order.IndexOf(k),right=Order.IndexOf(listed[to]);
+            Order[left]=Order[right];Order[right]=k;
         }
         if(!Devices[Selected].Visible)Selected=Shown.FirstOrDefault();
     }
-    public void Merge(SystemBattery[] samples,long time,List<string> alerts){
+    public void Merge(SystemBattery[] samples,long time,List<string> alerts,List<SystemBattery> usb=null){
         ScanFailed=samples==null;
+        bool initial=Listed.Count==0;
         var seen=new HashSet<string>();
-        foreach(var item in samples??new SystemBattery[0]){
+        foreach(var item in (samples??new SystemBattery[0]).Concat(usb??new List<SystemBattery>())){
             if(String.IsNullOrEmpty(item.Id)||item.Level<0||item.Level>100||!seen.Add(item.Id))continue;
             var d=Devices.Find(x=>x.Key==item.Id);
             if(d==null){
-                d=new Reading(item.Name){Key=item.Id,Pinned=false};
+                d=new Reading(item.Name){Key=item.Id,Pinned=initial&&item.Id.StartsWith("usb:")};
                 Order.Add(Devices.Count);Devices.Add(d);
             }
             d.Name=String.IsNullOrWhiteSpace(item.Name)?"Windows":item.Name;
-            if(d.Apply(true,item.Level,false,time,d.Visible?Threshold:0))alerts.Add(d.Name+"   "+d.Percent);
+            if(d.Apply(true,item.Level,item.Power,time,d.Visible?Threshold:0))alerts.Add(d.Name+"   "+d.Percent);
         }
         foreach(var d in Devices.Skip(3)){
             if(!seen.Contains(d.Key))d.Apply(false,-1,false,time,0);
@@ -119,6 +124,9 @@ class Hub : ApplicationContext {
         Demo=demo;
         if(!demo){
             Directory.CreateDirectory(folder);
+            if(!File.Exists(Data))foreach(var profile in Devices){
+                profile.Pending=true;profile.Visible=profile.Pinned=false;
+            }
             try{Restore();}catch(IOException){}catch(FormatException){}catch(OverflowException){}
         }
         Update=new Updates(this);Window=new Panel(this);Widget=new Strip(this);Bars=new Docks(this);
@@ -163,7 +171,7 @@ class Hub : ApplicationContext {
         lines.Add(String.Join("\t",new object[]{Threshold,Compact?1:0,0,0,Selected,Position,Vertical,ScreenMode,Format,Theme,Icons,Transparency,CheckUpdates?1:0}));
         for(int i=0;i<Devices.Count;i++){
             var d=Devices[i];
-            lines.Add(String.Join("\t",new object[]{"D",i,0,0,Order.IndexOf(i),d.Visible?1:0,d.Pinned?1:0,d.Key??"",Convert.ToBase64String(Encoding.UTF8.GetBytes(d.Name))}));
+            lines.Add(String.Join("\t",new object[]{"D",i,0,0,Order.IndexOf(i),d.Pending?2:d.Visible?1:0,d.Pinned?1:0,d.Key??"",Convert.ToBase64String(Encoding.UTF8.GetBytes(d.Name))}));
             lines.Add("S\t"+i+"\t"+d.Time+"\t"+d.Level+"\t"+(d.Alerted?1:0));
             foreach(var p in d.Log)lines.Add("P\t"+i+"\t"+p.Item1+"\t"+p.Item2);
         }
@@ -212,7 +220,7 @@ class Hub : ApplicationContext {
                     Devices.Add(new Reading(Encoding.UTF8.GetString(Convert.FromBase64String(a[8]))){Key=a[7]});
                     Order.Add(k);
                 }
-                ranks[k]=int.Parse(a[4]);Devices[k].Visible=a[5]=="1";Devices[k].Pinned=a[6]=="1";
+                ranks[k]=int.Parse(a[4]);Devices[k].Pending=a[5]=="2";Devices[k].Visible=a[5]=="1";Devices[k].Pinned=a[6]=="1";
                 continue;
             }
             if(k<0||k>=Devices.Count||level<0||level>100||t<Now-604800||t>Now+60)continue;
@@ -231,25 +239,32 @@ class Hub : ApplicationContext {
         ThreadPool.QueueUserWorkItem(delegate{
             bool scan=force||Now>=nextScan;
             SystemBattery[] extra=null;
+            var receivers=new List<Radio.Receiver>();
+            var usb=new List<SystemBattery>();
             string[] paths=new string[3]; int[] values={-1,-1,-1};bool[] power=new bool[3];
             try{
                 if(scan){try{extra=SystemBattery.Scan();}catch(Exception ex){Trace.WriteLine(ex.Message);}}
-                paths=Radio.Paths();
+                paths=Radio.Paths(scan?receivers:null);
                 for(int i=0;i<3;i++)if(ask[i]){
                     try{values[i]=Radio.Sample(paths[i],i,out power[i]);}
                     catch(Exception ex){Trace.WriteLine(ex.Message);}
                 }
+                if(scan)Radio.Collect(receivers,usb);
             }catch(Exception e){Trace.WriteLine(e.Message);}
             if(closing)return;
             try{Window.BeginInvoke((Action)delegate{
                 if(closing)return;
                 LastPoll=Now;
                 var alerts=new List<string>();
-                if(scan){Merge(extra,LastPoll,alerts);nextScan=Now+60;}
+                if(scan){Merge(extra,LastPoll,alerts,usb);nextScan=Now+60;}
                 for(int i=0;i<3;i++){
                     var d=Devices[i];
+                    if(d.Pending&&paths[i]!=null){
+                        d.Pending=false;d.Visible=d.Pinned=true;
+                    }
                     if((ask[i]||paths[i]==null)&&d.Apply(paths[i]!=null,values[i],power[i],LastPoll,d.Visible?Threshold:0))alerts.Add(d.Name+"   "+d.Percent);
                 }
+                if(!Devices[Selected].Visible)Selected=Shown.FirstOrDefault();
                 Started=true;Busy=false;
                 RefreshTray();
                 if(alerts.Count>0)tray.ShowBalloonTip(5000,"Lynvolt  ·  Низкий заряд",String.Join("\n",alerts),ToolTipIcon.Warning);

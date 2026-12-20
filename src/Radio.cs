@@ -7,7 +7,7 @@ using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
 namespace Lynvolt {
-internal sealed class Radio : IDisposable {
+internal sealed partial class Radio : IDisposable {
     [DllImport("hid.dll")] static extern void HidD_GetHidGuid(out Guid guid);
     [DllImport("setupapi.dll",CharSet=CharSet.Unicode)] static extern IntPtr SetupDiGetClassDevs(ref Guid guid,string enumerator,IntPtr parent,uint flags);
     [DllImport("setupapi.dll")] static extern bool SetupDiEnumDeviceInterfaces(IntPtr list,IntPtr device,ref Guid guid,uint index,IntPtr data);
@@ -30,7 +30,7 @@ internal sealed class Radio : IDisposable {
         if(i==1)return c[1]==0xffff && c[0]==0 && c[4]==65;
         return c[1]==0xff80 && c[0]==1 && c[2]==33 && c[3]==33;
     }
-    public static string[] Paths(){
+    public static string[] Paths(List<Receiver> candidates=null){
         string[] paths=new string[3];
         Guid g; HidD_GetHidGuid(out g);
         IntPtr set=SetupDiGetClassDevs(ref g,null,IntPtr.Zero,18);
@@ -45,13 +45,20 @@ internal sealed class Radio : IDisposable {
                 int i=Array.FindIndex(ids,x=>path.IndexOf(x,StringComparison.OrdinalIgnoreCase)>=0);
                 bool cable=path.IndexOf("vid_373e&pid_001c",StringComparison.OrdinalIgnoreCase)>=0;
                 if(cable)i=1;
-                if(i<0)continue;
+                if(i<0){
+                    if(candidates==null)continue;
+                    string id=UsbId(path);
+                    if(!(id.StartsWith("046d:")||id.StartsWith("03f0:")||id.StartsWith("37b0:")||
+                        id=="373e:0022"||id=="0c45:fefe"||id=="0c45:fdfd"))continue;
+                }
                 using(var f=CreateFile(path,0,3,IntPtr.Zero,3,0,IntPtr.Zero)){
                     IntPtr p;
                     if(f.IsInvalid||!HidD_GetPreparsedData(f,out p))continue;
                     try{
                         ushort[] caps=new ushort[32];
-                        if(HidP_GetCaps(p,caps)!=0x110000||!Match(i,caps))continue;
+                        if(HidP_GetCaps(p,caps)!=0x110000)continue;
+                        if(i<0){Register(candidates,path,caps);continue;}
+                        if(!Match(i,caps))continue;
                         if(i==2||cable){
                             byte[] name=new byte[256];
                             if(!HidD_GetProductString(f,name,name.Length)||!System.Text.Encoding.Unicode.GetString(name).TrimEnd('\0').Replace(" ","").Equals(cable?"LAMZUMAYAX":"AJAZZAK820MAX",StringComparison.OrdinalIgnoreCase))continue;
@@ -90,13 +97,8 @@ internal sealed class Radio : IDisposable {
     }
     int Keyboard(){
         var q=new byte[33];q[1]=170;q[2]=16;
-        io.Write(q,0,q.Length);
-        var t=Stopwatch.StartNew();
-        byte[] b;
-        while((b=Read(33,750-(int)t.ElapsedMilliseconds))!=null){
-            int n=KeyboardValue(b); if(n>=0)return n;
-        }
-        return -1;
+        var reply=Query(q,33,b=>KeyboardValue(b)>=0,750);
+        return reply==null?-1:KeyboardValue(reply);
     }
     public static int MouseValue(byte[] data){
         if(data.Length<9 || data[0]!=0 || (data[1]!=161 && data[1]!=162) || data[4]!=2 || data[6]!=131 || data[8]>100)return -1;

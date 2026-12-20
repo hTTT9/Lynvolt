@@ -3,6 +3,9 @@ using Lynvolt;
 class Preview {
     [STAThread] static void Main(){
         var h=new Hub(true);
+        h.Devices[0].Name="Orbit Headset";
+        h.Devices[1].Name="Glide Mouse";
+        h.Devices[2].Name="Pulse Keyboard";
         long now=Hub.Now;
         for(int i=0;i<3;i++){
             int final=new[]{76,54,23}[i];
@@ -15,8 +18,8 @@ class Preview {
         h.Window.Render("assets/dashboard.png");
         var alerts=new System.Collections.Generic.List<string>();
         for(int i=0;i<31;i++){
-            h.Merge(new[]{new SystemBattery{Id="sample1",Name="Studio Buds",Level=84-i},
-                new SystemBattery{Id="sample2",Name="Gamepad",Level=62+i}},now-(30-i)*300,alerts);
+            h.Merge(new[]{new SystemBattery{Id="sample1",Name="Echo Buds",Level=84-i},
+                new SystemBattery{Id="usb:demo",Name="Nova Mouse",Level=62+i}},now-(30-i)*300,alerts);
         }
         h.Arrange(3,1);h.Arrange(3,2);h.Arrange(3,1);
         h.Selected=3;
