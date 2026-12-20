@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -62,7 +62,7 @@ abstract class Surface : Form {
     public void Render(string path){
         using(var b=new Bitmap(W,H))using(var canvas=Graphics.FromImage(b)){Draw(canvas,1);b.Save(path,System.Drawing.Imaging.ImageFormat.Png);}
     }
-    void Draw(Graphics graphics,float k){
+    protected void Draw(Graphics graphics,float k){
         g=graphics;g.ScaleTransform(k,k);g.SmoothingMode=SmoothingMode.AntiAlias;g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
         g.InterpolationMode=InterpolationMode.HighQualityBicubic;
         Box(Bg,0,0,W,H,H<100?14:22);
@@ -106,24 +106,24 @@ abstract class Surface : Form {
     }
 }
 class Strip:Surface {
-    protected override bool ShowWithoutActivation {get{return true;}}
-    protected override CreateParams CreateParams {get{var p=base.CreateParams;p.ExStyle|=0x08000080;return p;}}
-    public Strip(Hub hub):base(hub,302,46){
-        ShowInTaskbar=false;TopMost=true;StartPosition=FormStartPosition.Manual;
-        var a=Screen.PrimaryScreen.WorkingArea;
-        Location=Screen.AllScreens.Any(s=>s.WorkingArea.Contains(new Rectangle(h.X,h.Y,Width,Height)))?new Point(h.X,h.Y):new Point(a.Right-Width-12,a.Bottom-Height-12);
+    public Strip(Hub hub):base(hub,198,34){}
+    public void PaintStrip(Graphics canvas,float factor,int width){
+        W=(int)Math.Round(width/factor);
+        canvas.Clear(Bg);Draw(canvas,factor);
     }
-    protected override void DragEnd(){h.X=Left;h.Y=Top;h.Save();}
-    protected override int Hit(int x,int y){return x>=0&&x<W&&y>=0&&y<H?1+x/101:0;}
-    protected override void Clicked(int id){h.Selected=id-1;h.Open(0);}
+    protected override int Hit(int x,int y){return 0;}
+    protected override void Clicked(int id){}
     protected override void PaintContent(){
+        bool small=W<145,full=W>180;
         for(int i=0;i<3;i++){
-            int x=101*i;var d=h.Devices[i];var c=d.Live?Accent[i]:Soft;
-            if(Hot==i+1)Box(Card,x+3,4,94,38,10);
-            if(i>0)Stroke(LineColor,1,x,13,x,33);
-            DeviceGlyph(i,x+10,11,24,c);
-            Txt((d.Live||d.Level<0?"":"~")+d.Percent,x+35,22,60,d.Live?17:15,d.Live&&d.Level<=h.Threshold?Red:White,true,1);
-            if(d.Power)Stroke(Gold,2,x+91,7,x+88,12,x+92,12,x+89,17);
+            int cell=W/3,x=cell*i;
+            var d=h.Devices[i];var c=d.Live?Accent[i]:Soft;
+            if(i>0)Stroke(LineColor,1,x,9,x,25);
+            int start=small?0:full?23:21;
+            if(!small)DeviceGlyph(i,x+5,8,18,c);
+            string value=d.Level<0?"–":(d.Live?"":"~")+d.Level+(full?"%":"");
+            Txt(value,x+start,16,cell-start,value.Length>4?11:value.Length==4?12:14,d.Live&&d.Level<=h.Threshold?Red:small?Accent[i]:White,true,1);
+            if(d.Power)Stroke(Gold,2,x+cell/2-5,29,x+cell/2+5,29);
         }
     }
 }

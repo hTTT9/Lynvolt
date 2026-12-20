@@ -12,8 +12,8 @@ using System.Reflection;
 [assembly: AssemblyCompany("hTTT9")]
 [assembly: AssemblyProduct("Lynvolt")]
 [assembly: AssemblyTitle("Lynvolt")]
-[assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyFileVersion("3.0.0.0")]
+[assembly: AssemblyVersion("3.1.0.0")]
+[assembly: AssemblyFileVersion("3.1.0.0")]
 namespace Lynvolt {
 class Reading {
     public readonly string Name;
@@ -51,7 +51,8 @@ class Hub : ApplicationContext {
     public static long Now {get{return DateTime.UtcNow.Ticks/TimeSpan.TicksPerSecond;}}
     public int Threshold=15;
     public bool Compact=true,Busy,Started;
-    public int X=int.MinValue,Y;
+    public int Position=100,Vertical,ScreenMode,Format;
+    public Docks Bars;
     public int Selected;
     public bool Demo;
     public long LastPoll;
@@ -72,7 +73,7 @@ class Hub : ApplicationContext {
             Directory.CreateDirectory(folder);
             try{Restore();}catch(IOException){}catch(FormatException){}catch(OverflowException){}
         }
-        Window=new Panel(this);Widget=new Strip(this);
+        Window=new Panel(this);Widget=new Strip(this);Bars=new Docks(this);
         if(demo)return;
         var _=Window.Handle;
         tray=new NotifyIcon{Icon=Window.Icon,Visible=true,Text="Lynvolt"};
@@ -80,12 +81,13 @@ class Hub : ApplicationContext {
         tray.BalloonTipClicked+=(s,e)=>Open(0);
         tick=new System.Windows.Forms.Timer{Interval=1000};
         tick.Tick+=(s,e)=>{
+            Bars.Scan();
             if(File.Exists(Path.Combine(folder,"open"))){try{File.Delete(Path.Combine(folder,"open"));Open(0);}catch(IOException){}}
             if(!Busy && Now-LastPoll>=(Devices.Any(d=>d.Present&&!d.Live)?10:60))Poll(false);
             if(Window.Visible)Window.Invalidate();
         };
         tick.Start();
-        if(Compact)Widget.Show();
+        Bars.Scan();
         Poll(true);
     }
     public void Open(int tab){
@@ -95,18 +97,18 @@ class Hub : ApplicationContext {
     }
     public void Toggle(){
         Compact=!Compact;
-        if(Compact)Widget.Show();else Widget.Hide();
+        Bars.Layout();Bars.Scan();
         Save();
     }
     public void Quit(){
-        closing=true;Save();tick.Stop();tray.Visible=false;tray.Dispose();Widget.Dispose();Window.Dispose();ExitThread();
+        closing=true;Save();tick.Stop();tray.Visible=false;tray.Dispose();Bars.Close();Widget.Dispose();Window.Dispose();ExitThread();
     }
     string Data {get{return Path.Combine(folder,"readings.tsv");}}
     public void Save(){
         if(Demo)return;
         try{
             var lines=new List<string>();
-            lines.Add(String.Join("\t",new object[]{Threshold,Compact?1:0,X,Y,Selected}));
+            lines.Add(String.Join("\t",new object[]{Threshold,Compact?1:0,0,0,Selected,Position,Vertical,ScreenMode,Format}));
             for(int i=0;i<3;i++){
                 var d=Devices[i];
                 lines.Add("S\t"+i+"\t"+d.Time+"\t"+d.Level+"\t"+(d.Alerted?1:0));
@@ -122,9 +124,15 @@ class Hub : ApplicationContext {
         foreach(string row in File.ReadLines(Data)){
             string[] a=row.Split('\t');
             if(line++==0){
-                if(a.Length==5){
+                if(a.Length>=5){
                     Threshold=Math.Max(0,Math.Min(100,int.Parse(a[0])));Compact=a[1]=="1";
-                    X=int.Parse(a[2]);Y=int.Parse(a[3]);Selected=Math.Max(0,Math.Min(2,int.Parse(a[4])));
+                    if(a.Length>=9){
+                        Position=Math.Max(0,Math.Min(100,int.Parse(a[5])));
+                        Vertical=Math.Max(-8,Math.Min(8,int.Parse(a[6])));
+                        ScreenMode=Math.Max(0,Math.Min(2,int.Parse(a[7])));
+                        Format=Math.Max(0,Math.Min(2,int.Parse(a[8])));
+                    }
+                    Selected=Math.Max(0,Math.Min(2,int.Parse(a[4])));
                 }
                 continue;
             }
@@ -158,7 +166,7 @@ class Hub : ApplicationContext {
                 Started=true;Busy=false;
                 tray.Text="Lynvolt  •  "+String.Join("  /  ",Devices.Select(d=>(d.Live?"":"~")+d.Percent));
                 if(alerts.Count>0)tray.ShowBalloonTip(5000,"Lynvolt  ·  Низкий заряд",String.Join("\n",alerts),ToolTipIcon.Warning);
-                Save();Window.Invalidate();Widget.Invalidate();
+                Save();Window.Invalidate();Bars.Refresh();
             });}catch(InvalidOperationException){}
         });
     }

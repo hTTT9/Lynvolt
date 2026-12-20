@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Text;
 using Lynvolt;
 class Checks {
@@ -8,6 +8,19 @@ class Checks {
         count++;Console.WriteLine("OK "+label);
     }
     static void Main(){
+        var gap=new System.Drawing.Rectangle(1425,0,215,48);
+        Check(Dock.Place(gap,96,100,0,0).Right==1635,"tray margin");
+        Check(Dock.Place(gap,96,0,0,0).Left==1430,"left margin");
+        Check(Dock.Place(gap,96,50,-8,0).Top==0,"top limit");
+        Check(Dock.Place(gap,96,50,8,0).Bottom==48,"bottom limit");
+        gap.Width=180;
+        Check(Dock.Place(gap,96,100,0,0).Width==162,"shrink");
+        gap.Width=130;
+        Check(Dock.Place(gap,96,100,0,0).Width==117,"digits");
+        gap.Width=120;
+        Check(Dock.Place(gap,96,100,0,0).IsEmpty,"no overlap");
+        gap.Width=440;gap.Height=96;
+        Check(Dock.Place(gap,192,100,0,0).Width==396,"dpi");
         Check(Radio.Crc(Encoding.ASCII.GetBytes("123456789"))==0x31c3,"XMODEM");
         var b=new byte[33]; b[1]=85;b[2]=16;b[26]=26;
         Check(Radio.KeyboardValue(b)==26,"keyboard incremental");

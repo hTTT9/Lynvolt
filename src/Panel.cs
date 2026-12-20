@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
 using System.Diagnostics;
@@ -24,7 +24,15 @@ class Panel:Surface {
             if(y>=134&&y<211)return 30;
             if(y>=211&&y<288)return 31;
             if(y>=365&&y<411&&x>=37&&x<477)return 40+(x-37)/88;
+            if(y>=439&&y<513)return 33;
             if(y>=526&&y<573)return 32;
+        }
+        if(Tab==3&&x>=22&&x<494){
+            if(y>=215&&y<256)return 60+(x-22)/158;
+            if(y>=292&&y<333)return 63+(x-22)/158;
+            if(y>=369&&y<410)return 66+(x-22)/158;
+            if(y>=445&&y<488)return 69+(x-22)/118;
+            if(y>=521&&y<570)return x<258?73:74;
         }
         if(Tab==2&&x>=66&&x<450&&y>=425&&y<484)return 50;
         return 0;
@@ -37,11 +45,22 @@ class Panel:Surface {
         if(id==21||id==22)Hours=id==21?24:168;
         if(id==23)h.Poll(true);
         if(id==30)h.Toggle();
+        if(id==33)Tab=3;
+        if(id>=60){
+            if(id<=62)h.ScreenMode=id-60;
+            else if(id<=65)h.Format=id-63;
+            else if(id<=68)h.Position=(id-66)*50;
+            else if(id==69||id==70)h.Position=Math.Max(0,Math.Min(100,h.Position+(id==69?-5:5)));
+            else if(id==71||id==72)h.Vertical=Math.Max(-8,Math.Min(8,h.Vertical+(id==71?-1:1)));
+            else if(id==73){h.Position=100;h.Vertical=h.ScreenMode=h.Format=0;}
+            else Tab=1;
+            h.Bars.Layout();h.Bars.Scan();
+        }
         if(id==31)h.Auto=!h.Auto;
         if(id==32){h.Quit();return;}
         if(id>=40&&id<=44)h.Threshold=new[]{0,5,10,15,20}[id-40];
         if(id==50)Process.Start(new ProcessStartInfo("https://github.com/hTTT9"){UseShellExecute=true});
-        h.Save();Invalidate();
+        h.Bars.Refresh();h.Save();Invalidate();
     }
     protected override void PaintContent(){
         g.DrawImage(logo,19,12,46,46);Txt("Lynvolt",71,33,150,25,White,true);
@@ -50,10 +69,10 @@ class Panel:Surface {
         Box(C(0x191d39),22,72,472,44,13);
         for(int i=0;i<3;i++){
             int x=25+i*156;
-            if(Tab==i||Hot==i+3)Box(Tab==i?C(0x343960):C(0x242946),x,75,154,38,10);
-            Txt(new[]{"Устройства","Настройки","О Lynvolt"}[i],x,93,154,15,Tab==i?White:Soft,true,1);
+            if((Tab==3?1:Tab)==i||Hot==i+3)Box((Tab==3?1:Tab)==i?C(0x343960):C(0x242946),x,75,154,38,10);
+            Txt(new[]{"Устройства","Настройки","О Lynvolt"}[i],x,93,154,15,(Tab==3?1:Tab)==i?White:Soft,true,1);
         }
-        if(Tab==0)Overview();else if(Tab==1)Settings();else About();
+        if(Tab==0)Overview();else if(Tab==1)Settings();else if(Tab==3)Placement();else About();
     }
     void Overview(){
         for(int i=0;i<3;i++){
@@ -106,8 +125,8 @@ class Panel:Surface {
         Box(Card,22,134,472,154,16);
         for(int i=0;i<2;i++){
             int y=134+i*77;bool enabled=i==0?h.Compact:h.Auto;
-            Txt(i==0?"Компактный виджет":"Запуск с Windows",40,y+25,335,17,White,true);
-            Txt(i==0?"Перетащите полоску в удобное место":"При входе в систему запускать в трее",40,y+50,360,14,Soft);
+            Txt(i==0?"Виджет на панели задач":"Запуск с Windows",40,y+25,335,17,White,true);
+            Txt(i==0?(!h.Compact?"Выключен":h.Bars.Status):"При входе в систему запускать в трее",40,y+50,360,14,Soft);
             Box(enabled?Mint:LineColor,426,y+24,48,27,14);Box(enabled?Bg:Soft,enabled?450:429,y+27,21,21,11);
         }
         Stroke(LineColor,1,42,211,474,211);
@@ -116,9 +135,40 @@ class Panel:Surface {
             int x=37+i*88;bool on=h.Threshold==i*5;Box(on?Lilac:Hot==40+i?LineColor:Bg,x,365,82,42,11);
             Txt(i==0?"Выкл":i*5+"%",x,385,82,15,on?Bg:White,true,1);
         }
-        Txt("Опрос каждую минуту. Пока устройство спит,",35,460,446,15,Soft);
-        Txt("проверяем приёмник каждые 10 секунд.",35,484,446,15,Soft);
+        Box(Hot==33?C(0x282e52):Card,22,440,472,72,16);
+        Txt("Положение и размер",40,463,390,17,White,true);
+        Txt("Монитор, формат и отступы виджета",40,488,392,14,Soft);
+        Txt("›",441,474,36,26,Mint,true,1);
         Box(Hot==32?C(0x43273d):Card,22,526,472,46,12);Txt("Завершить Lynvolt",22,548,472,15,Red,true,1);
+    }
+    void Placement(){
+        Box(Card,22,130,472,52,14);
+        Txt(h.Compact?"Предпросмотр":"Выключено",39,155,190,15,h.Compact?Mint:Soft,true);
+        int width=new[]{198,162,117}[h.Format];
+        using(var b=new Bitmap(width,34)){
+            using(var canvas=Graphics.FromImage(b))h.Widget.PaintStrip(canvas,1,width);
+            var state=g.Save();
+            using(var clip=Round(476-width,139,width,34,11)){
+                g.SetClip(clip);g.DrawImage(b,476-width,139,width,34);
+            }
+            g.Restore(state);
+        }
+        string[] labels={"Панель задач","Формат","Место на свободном участке","Сдвиг по горизонтали  "+h.Position+"%     •     По вертикали  "+h.Vertical};
+        string[] choices={"Основная","Вторая","Обе","С процентами","Сжато","Только числа","Слева","По центру","У часов","←  5%","5%  →","↑  1","↓  1"};
+        for(int i=0;i<4;i++){
+            int y=215+77*i;
+            Txt(labels[i],26,y-17,467,14,Soft,true);
+            int step=i==3?118:158;
+            for(int j=0;j<(i==3?4:3);j++){
+                int n=i*3+j,x=22+j*step;
+                bool selected=i==0?h.ScreenMode==j:i==1?h.Format==j:i==2&&h.Position==50*j;
+                Box(selected?Lilac:Hot==60+n?C(0x353b62):Card,x,y,step-4,40,11);
+                Txt(choices[n],x,y+19,step-4,15,selected?Bg:White,true,1);
+            }
+        }
+        Txt("При нехватке места виджет сжимается автоматически",22,504,472,13,Soft,false,1);
+        Box(Card,22,525,230,44,12);Txt("Сбросить",22,546,230,16,White,true,1);
+        Box(Mint,262,525,232,44,12);Txt("Готово",262,546,232,16,Bg,true,1);
     }
     void About(){
         Box(Card,22,134,472,420,21);
@@ -132,7 +182,7 @@ class Panel:Surface {
         }
         g.DrawImage(logo,196,165,124,124);
         Txt("Lynvolt",34,324,448,34,White,true,1);
-        Txt("Версия 3.0.0",34,360,448,15,Lilac,true,1);
+        Txt("Версия 3.1.0",34,360,448,15,Lilac,true,1);
         Txt("Монитор заряда беспроводных устройств",28,396,460,16,Soft,false,1);
         Box(Hot==50?C(0x91f7ef):Mint,66,425,384,56,15);
         Txt("github.com/hTTT9   ↗",66,452,384,18,Bg,true,1);

@@ -1,0 +1,123 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+namespace Lynvolt {
+class Dock : NativeWindow {
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr w,IntPtr after,int x,int y,int width,int height,uint flags);
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr w);
+    [DllImport("user32.dll")] static extern bool ValidateRect(IntPtr w,IntPtr r);
+    [DllImport("user32.dll")] static extern bool InvalidateRect(IntPtr w,IntPtr r,bool clear);
+    [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr w,IntPtr region,bool redraw);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int x,int y,int w,int h,int a,int b);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
+    [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr w,uint key,byte opacity,uint flags);
+    Hub h;
+    Rectangle last;
+    float scale;
+    public Dock(Hub owner){h=owner;}
+    public void Close(){if(Handle!=IntPtr.Zero)DestroyHandle();last=Rectangle.Empty;}
+    public static Rectangle Place(Rectangle gap,int dpi,int position,int vertical,int mode){
+        double k=Math.Min(dpi/96.0,(gap.Height-2)/34.0);
+        if(k<.65)return Rectangle.Empty;
+        foreach(int width in new[]{198,162,117}.Skip(mode)){
+            int w=(int)Math.Round(width*k),height=(int)Math.Round(34*k),pad=(int)Math.Round(5*k);
+            int room=gap.Width-w-pad*2;
+            if(room<0)continue;
+            int y=Math.Max(0,Math.Min(gap.Height-height,(gap.Height-height)/2+(int)Math.Round(vertical*k)));
+            return new Rectangle(gap.X+pad+room*position/100,y,w,height);
+        }
+        return Rectangle.Empty;
+    }
+    public bool Attach(Bar bar,Rectangle rect){
+        if(rect.IsEmpty){Close();return false;}
+        if(Handle!=IntPtr.Zero&&GetParent(Handle)!=bar.Handle)Close();
+        if(Handle==IntPtr.Zero){
+            last=Rectangle.Empty;
+            CreateHandle(new CreateParams{Parent=bar.Handle,Style=0x44000000,ExStyle=0x08080000,Caption="Lynvolt.Dock"});
+        }
+        if(GetParent(Handle)!=bar.Handle){Close();return false;}
+        if(last!=rect||!Bar.IsWindowVisible(Handle)){
+            last=rect;scale=rect.Height/34f;
+            // The Windows 11 composition surface covers ordinary GDI children.
+            if(!SetLayeredWindowAttributes(Handle,0,255,2)){Close();return false;}
+            int r=(int)(22*scale);
+            var region=CreateRoundRectRgn(0,0,rect.Width+1,rect.Height+1,r,r);
+            if(SetWindowRgn(Handle,region,false)==0)DeleteObject(region);
+            if(!SetWindowPos(Handle,IntPtr.Zero,rect.X,rect.Y,rect.Width,rect.Height,0x50)){Close();return false;}
+            Refresh();
+        }
+        return true;
+    }
+    public void Refresh(){if(Handle!=IntPtr.Zero)InvalidateRect(Handle,IntPtr.Zero,false);}
+    protected override void WndProc(ref Message m){
+        switch(m.Msg){
+            case 0x21:m.Result=(IntPtr)3;return;
+            case 0x14:m.Result=(IntPtr)1;return;
+            case 0x20:Cursor.Current=Cursors.Hand;m.Result=(IntPtr)1;return;
+            case 15:
+                ValidateRect(Handle,IntPtr.Zero);
+                if(last.Width>0)using(var bmp=new Bitmap(last.Width,last.Height)){
+                    using(var canvas=Graphics.FromImage(bmp))h.Widget.PaintStrip(canvas,scale,last.Width);
+                    using(var target=Graphics.FromHwnd(Handle))target.DrawImageUnscaled(bmp,0,0);
+                }
+                return;
+            case 0x202:
+                h.Selected=Math.Min(2,((int)m.LParam&65535)*3/Math.Max(1,last.Width));h.Open(0);return;
+            case 0x205:h.Open(3);return;
+            case 0x208:h.Poll(true);return;
+        }
+        base.WndProc(ref m);
+    }
+}
+class Docks {
+    Hub h;
+    Dictionary<IntPtr,Dock> children=new Dictionary<IntPtr,Dock>();
+    List<Bar> bars=new List<Bar>();
+    bool busy,closed;
+    public string Status="Поиск панели задач…";
+    public Docks(Hub owner){h=owner;}
+    public void Close(){
+        closed=true;foreach(var d in children.Values)d.Close();children.Clear();
+    }
+    public void Refresh(){foreach(var d in children.Values)d.Refresh();}
+    public void Layout(){
+        if(closed)return;
+        var keep=new HashSet<IntPtr>();
+        if(h.Compact)foreach(var b in bars){
+            if(h.ScreenMode!=2&&b.Primary!=(h.ScreenMode==0))continue;
+            Dock d;
+            if(!children.TryGetValue(b.Handle,out d))children[b.Handle]=d=new Dock(h);
+            try{
+                foreach(var gap in b.Gaps){
+                    var rect=Dock.Place(gap,b.Dpi,h.Position,h.Vertical,h.Format);
+                    if(rect.IsEmpty)continue;
+                    if(d.Attach(b,rect))keep.Add(b.Handle);
+                    break;
+                }
+            }catch(System.ComponentModel.Win32Exception){}
+        }
+        foreach(var key in children.Keys.Where(k=>!keep.Contains(k)).ToArray()){
+            children[key].Close();children.Remove(key);
+        }
+        string status=!h.Compact?"Виджет выключен":keep.Count==0?"Нет места или панель недоступна":keep.Count>1?"На обеих панелях задач":"На панели задач";
+        if(status!=Status){Status=status;h.Window.Invalidate();}
+    }
+    public void Scan(){
+        if(busy||closed||!h.Compact)return;
+        busy=true;
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate{
+            var found=new List<Bar>();
+            try{
+                foreach(var b in Bar.Find()){
+                    try{b.Measure();found.Add(b);}catch(Exception){}
+                }
+            }catch(Exception){}
+            try{h.Window.BeginInvoke((Action)delegate{busy=false;bars=found;Layout();});}
+            catch(InvalidOperationException){}
+        });
+    }
+}
+}
