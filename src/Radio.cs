@@ -43,6 +43,8 @@ internal sealed class Radio : IDisposable {
                 if(!SetupDiGetDeviceInterfaceDetail(set,item,buf,4096,out required,IntPtr.Zero))continue;
                 string path=Marshal.PtrToStringUni(IntPtr.Add(buf,4));
                 int i=Array.FindIndex(ids,x=>path.IndexOf(x,StringComparison.OrdinalIgnoreCase)>=0);
+                bool cable=path.IndexOf("vid_373e&pid_001c",StringComparison.OrdinalIgnoreCase)>=0;
+                if(cable)i=1;
                 if(i<0)continue;
                 using(var f=CreateFile(path,0,3,IntPtr.Zero,3,0,IntPtr.Zero)){
                     IntPtr p;
@@ -50,11 +52,11 @@ internal sealed class Radio : IDisposable {
                     try{
                         ushort[] caps=new ushort[32];
                         if(HidP_GetCaps(p,caps)!=0x110000||!Match(i,caps))continue;
-                        if(i==2){
+                        if(i==2||cable){
                             byte[] name=new byte[256];
-                            if(!HidD_GetProductString(f,name,name.Length)||!System.Text.Encoding.Unicode.GetString(name).TrimEnd('\0').Replace(" ","").Equals("AJAZZAK820MAX",StringComparison.OrdinalIgnoreCase))continue;
+                            if(!HidD_GetProductString(f,name,name.Length)||!System.Text.Encoding.Unicode.GetString(name).TrimEnd('\0').Replace(" ","").Equals(cable?"LAMZUMAYAX":"AJAZZAK820MAX",StringComparison.OrdinalIgnoreCase))continue;
                         }
-                        paths[i]=path;
+                        if(paths[i]==null||cable)paths[i]=path;
                     } finally { HidD_FreePreparsedData(p); }
                 }
             }

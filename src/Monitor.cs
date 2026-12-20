@@ -12,8 +12,8 @@ using System.Reflection;
 [assembly: AssemblyCompany("hTTT9")]
 [assembly: AssemblyProduct("Lynvolt")]
 [assembly: AssemblyTitle("Lynvolt")]
-[assembly: AssemblyVersion("3.1.0.0")]
-[assembly: AssemblyFileVersion("3.1.0.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
+[assembly: AssemblyFileVersion("3.2.0.0")]
 namespace Lynvolt {
 class Reading {
     public readonly string Name;
@@ -51,6 +51,7 @@ class Hub : ApplicationContext {
     public static long Now {get{return DateTime.UtcNow.Ticks/TimeSpan.TicksPerSecond;}}
     public int Threshold=15;
     public bool Compact=true,Busy,Started;
+    public int Theme,Icons,Transparency;
     public int Position=100,Vertical,ScreenMode,Format;
     public Docks Bars;
     public int Selected;
@@ -83,7 +84,7 @@ class Hub : ApplicationContext {
         tick.Tick+=(s,e)=>{
             Bars.Scan();
             if(File.Exists(Path.Combine(folder,"open"))){try{File.Delete(Path.Combine(folder,"open"));Open(0);}catch(IOException){}}
-            if(!Busy && Now-LastPoll>=(Devices.Any(d=>d.Present&&!d.Live)?10:60))Poll(false);
+            if(!Busy && Devices.Any(d=>Due(d)))Poll(false);
             if(Window.Visible)Window.Invalidate();
         };
         tick.Start();
@@ -108,7 +109,7 @@ class Hub : ApplicationContext {
         if(Demo)return;
         try{
             var lines=new List<string>();
-            lines.Add(String.Join("\t",new object[]{Threshold,Compact?1:0,0,0,Selected,Position,Vertical,ScreenMode,Format}));
+            lines.Add(String.Join("\t",new object[]{Threshold,Compact?1:0,0,0,Selected,Position,Vertical,ScreenMode,Format,Theme,Icons,Transparency}));
             for(int i=0;i<3;i++){
                 var d=Devices[i];
                 lines.Add("S\t"+i+"\t"+d.Time+"\t"+d.Level+"\t"+(d.Alerted?1:0));
@@ -126,6 +127,11 @@ class Hub : ApplicationContext {
             if(line++==0){
                 if(a.Length>=5){
                     Threshold=Math.Max(0,Math.Min(100,int.Parse(a[0])));Compact=a[1]=="1";
+                    if(a.Length>=12){
+                        Theme=Math.Max(0,Math.Min(3,int.Parse(a[9])));
+                        Icons=Math.Max(0,Math.Min(2,int.Parse(a[10])));
+                        Transparency=Math.Max(0,Math.Min(90,int.Parse(a[11])));
+                    }
                     if(a.Length>=9){
                         Position=Math.Max(0,Math.Min(100,int.Parse(a[5])));
                         Vertical=Math.Max(-8,Math.Min(8,int.Parse(a[6])));
@@ -144,15 +150,19 @@ class Hub : ApplicationContext {
             if(a[0]=="P")d.Log.Add(Tuple.Create(t,level));
         }
     }
+    bool Due(Reading d){return d.Live?Now-d.Time>=(d.Power?15:60):Now-LastPoll>=10;}
     public void Poll(bool force){
         if(Busy||Demo||closing)return;
         Busy=true; Window.Invalidate();
-        bool[] ask=Devices.Select(d=>force || !d.Live || Now-d.Time>=60).ToArray();
+        bool[] ask=Devices.Select(d=>force || Due(d)).ToArray();
         ThreadPool.QueueUserWorkItem(delegate{
             string[] paths=new string[3]; int[] values={-1,-1,-1};bool[] power=new bool[3];
             try{
                 paths=Radio.Paths();
-                for(int i=0;i<3;i++)if(ask[i])values[i]=Radio.Sample(paths[i],i,out power[i]);
+                for(int i=0;i<3;i++)if(ask[i]){
+                    try{values[i]=Radio.Sample(paths[i],i,out power[i]);}
+                    catch(Exception ex){Trace.WriteLine(ex.Message);}
+                }
             }catch(Exception e){Trace.WriteLine(e.Message);}
             if(closing)return;
             try{Window.BeginInvoke((Action)delegate{

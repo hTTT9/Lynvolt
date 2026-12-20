@@ -65,7 +65,7 @@ abstract class Surface : Form {
     protected void Draw(Graphics graphics,float k){
         g=graphics;g.ScaleTransform(k,k);g.SmoothingMode=SmoothingMode.AntiAlias;g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
         g.InterpolationMode=InterpolationMode.HighQualityBicubic;
-        Box(Bg,0,0,W,H,H<100?14:22);
+        Box(H<100?Strip.Background(h.Theme):Bg,0,0,W,H,H<100?14:22);
         PaintContent();
         using(var shape=Round(.5f,.5f,W-1,H-1,H<100?14:22))using(var p=new Pen(C(0x393e60)))g.DrawPath(p,shape);
     }
@@ -106,10 +106,13 @@ abstract class Surface : Form {
     }
 }
 class Strip:Surface {
+    static readonly Color[][] Colors={Accent,new[]{C(0x71dfff),C(0x89acff),C(0xacfffc)},new[]{C(0xff9a87),C(0xffb7e5),C(0xffdc87)},new[]{White,White,White}};
+    public static Color Background(int n){return new[]{Bg,C(0x082b40),C(0x392136),C(0x17181c)}[n];}
+    public static Color Ink(int n,int i){return Colors[n][i];}
     public Strip(Hub hub):base(hub,198,34){}
     public void PaintStrip(Graphics canvas,float factor,int width){
         W=(int)Math.Round(width/factor);
-        canvas.Clear(Bg);Draw(canvas,factor);
+        canvas.Clear(Background(h.Theme));Draw(canvas,factor);
     }
     protected override int Hit(int x,int y){return 0;}
     protected override void Clicked(int id){}
@@ -117,12 +120,18 @@ class Strip:Surface {
         bool small=W<145,full=W>180;
         for(int i=0;i<3;i++){
             int cell=W/3,x=cell*i;
-            var d=h.Devices[i];var c=d.Live?Accent[i]:Soft;
+            var d=h.Devices[i];var c=d.Live?Ink(h.Theme,i):Soft;
             if(i>0)Stroke(LineColor,1,x,9,x,25);
             int start=small?0:full?23:21;
-            if(!small)DeviceGlyph(i,x+5,8,18,c);
+            if(!small){
+                if(h.Icons==0)DeviceGlyph(i,x+5,8,18,c);
+                else if(h.Icons==1){
+                    using(var pen=new Pen(LineColor,3))g.DrawEllipse(pen,x+6,10,14,14);
+                    using(var pen=new Pen(c,3))g.DrawArc(pen,x+6,10,14,14,-90,Math.Max(1,d.Level*3.6f));
+                }else Txt(new[]{"Н","М","К"}[i],x+3,16,20,13,c,true,1);
+            }
             string value=d.Level<0?"–":(d.Live?"":"~")+d.Level+(full?"%":"");
-            Txt(value,x+start,16,cell-start,value.Length>4?11:value.Length==4?12:14,d.Live&&d.Level<=h.Threshold?Red:small?Accent[i]:White,true,1);
+            Txt(value,x+start,16,cell-start,value.Length>4?11:value.Length==4?12:14,d.Live&&!d.Power&&d.Level<=h.Threshold?Red:small?c:White,true,1);
             if(d.Power)Stroke(Gold,2,x+cell/2-5,29,x+cell/2+5,29);
         }
     }

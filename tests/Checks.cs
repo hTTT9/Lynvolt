@@ -43,6 +43,20 @@ class Checks {
         Check(!d.Apply(true,2,false,240,0),"muted");
         d.Apply(true,50,false,700000,15);
         Check(d.Log.Count==1,"retention");
+        var sample=new Reading("history");
+        sample.Apply(true,1,false,10,0);
+        sample.Apply(true,38,true,1200,0);
+        Check(new Trend(sample,true).Points==0,"ignore offline jump");
+        for(int i=1;i<=6;i++)sample.Apply(true,38+i,true,1200+60*i,0);
+        for(int i=1;i<=5;i++)sample.Apply(true,44-i,false,1560+120*i,0);
+        var up=new Trend(sample,true);var down=new Trend(sample,false);
+        Check(up.Runs==1&&up.Points==6&&up.Seconds==360,"charge sample");
+        Check(down.Runs==1&&down.Points==5&&down.Seconds==600,"discharge sample");
+        Check(up.Estimate(30).Contains("30")&&down.Estimate(30).Contains("1 ч"),"estimate");
+        Check(Dock.Offset(60,0,-20,4,100,2).Equals(new System.Drawing.Point(40,2)),"drag scale");
+        Check(Dock.Offset(60,0,500,-30,100,1).Equals(new System.Drawing.Point(100,-8)),"drag limits");
+        Check(Dock.Offset(60,0,10,0,0,1).X==60,"no room");
+        Check(Radio.MouseValue(new byte[]{0,161,0,2,2,0,131,1,37})==37,"Maya X USB capture");
         Console.WriteLine("{0} passed",count);
     }
 }

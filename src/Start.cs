@@ -17,7 +17,7 @@ class Start {
                 sim.Devices[i].Apply(paths[i]!=null,n,power,Hub.Now,0);
             }
             sim.Started=true;sim.LastPoll=Hub.Now;
-            for(int j=0;j<4;j++){sim.Window.Tab=j;sim.Window.Render("panel"+j+".png");}
+            for(int j=0;j<6;j++){sim.Window.Tab=j;sim.Window.Render("panel"+j+".png");}
             sim.Widget.Render("widget.png");return;
         }
         bool first;

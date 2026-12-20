@@ -15,6 +15,11 @@ class Dock : NativeWindow {
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
     [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr w,uint key,byte opacity,uint flags);
     Hub h;
+    [DllImport("user32.dll")] static extern IntPtr SetCapture(IntPtr w);
+    [DllImport("user32.dll")] static extern bool ReleaseCapture();
+    bool down,drag;
+    Point start;
+    int startX,startY,room,alpha=-1;
     Rectangle last;
     float scale;
     public Dock(Hub owner){h=owner;}
@@ -31,7 +36,7 @@ class Dock : NativeWindow {
         }
         return Rectangle.Empty;
     }
-    public bool Attach(Bar bar,Rectangle rect){
+    public bool Attach(Bar bar,Rectangle rect,Rectangle gap){
         if(rect.IsEmpty){Close();return false;}
         if(Handle!=IntPtr.Zero&&GetParent(Handle)!=bar.Handle)Close();
         if(Handle==IntPtr.Zero){
@@ -39,10 +44,12 @@ class Dock : NativeWindow {
             CreateHandle(new CreateParams{Parent=bar.Handle,Style=0x44000000,ExStyle=0x08080000,Caption="Lynvolt.Dock"});
         }
         if(GetParent(Handle)!=bar.Handle){Close();return false;}
-        if(last!=rect||!Bar.IsWindowVisible(Handle)){
+        room=gap.Width-rect.Width-2*(int)Math.Round(5*Math.Min(bar.Dpi/96.0,(gap.Height-2)/34.0));
+        if(alpha!=h.Transparency||last!=rect||!Bar.IsWindowVisible(Handle)){
             last=rect;scale=rect.Height/34f;
             // The Windows 11 composition surface covers ordinary GDI children.
-            if(!SetLayeredWindowAttributes(Handle,0,255,2)){Close();return false;}
+            alpha=h.Transparency;
+            if(!SetLayeredWindowAttributes(Handle,0,(byte)(255*(100-alpha)/100),2)){Close();return false;}
             int r=(int)(22*scale);
             var region=CreateRoundRectRgn(0,0,rect.Width+1,rect.Height+1,r,r);
             if(SetWindowRgn(Handle,region,false)==0)DeleteObject(region);
@@ -52,6 +59,14 @@ class Dock : NativeWindow {
         return true;
     }
     public void Refresh(){if(Handle!=IntPtr.Zero)InvalidateRect(Handle,IntPtr.Zero,false);}
+    public static Point Offset(int x,int y,int dx,int dy,int room,float scale){
+        int next=room<=0?x:x+(int)Math.Round(dx*100.0/room);
+        return new Point(Math.Max(0,Math.Min(100,next)),Math.Max(-8,Math.Min(8,y+(int)Math.Round(dy/scale))));
+    }
+    Point Pointer(IntPtr packed){
+        long v=packed.ToInt64();
+        return new Point(last.X+(short)v,last.Y+(short)(v>>16));
+    }
     protected override void WndProc(ref Message m){
         switch(m.Msg){
             case 0x21:m.Result=(IntPtr)3;return;
@@ -64,7 +79,25 @@ class Dock : NativeWindow {
                     using(var target=Graphics.FromHwnd(Handle))target.DrawImageUnscaled(bmp,0,0);
                 }
                 return;
+            case 0x201:
+                down=true;drag=false;start=Pointer(m.LParam);
+                startX=h.Position;startY=h.Vertical;SetCapture(Handle);return;
+            case 0x200:
+                if(!down)return;
+                Point current=Pointer(m.LParam);
+                int dx=current.X-start.X,dy=current.Y-start.Y;
+                if(!drag&&Math.Abs(dx)+Math.Abs(dy)<4)return;
+                drag=true;
+                var pos=Offset(startX,startY,dx,dy,room,scale);
+                h.Position=pos.X;h.Vertical=pos.Y;
+                h.Bars.Layout();h.Window.Invalidate();return;
+            case 0x215:
+                if(down&&drag)h.Save();
+                down=false;return;
             case 0x202:
+                if(!down)return;
+                down=false;ReleaseCapture();
+                if(drag){h.Save();return;}
                 h.Selected=Math.Min(2,((int)m.LParam&65535)*3/Math.Max(1,last.Width));h.Open(0);return;
             case 0x205:h.Open(3);return;
             case 0x208:h.Poll(true);return;
@@ -94,7 +127,7 @@ class Docks {
                 foreach(var gap in b.Gaps){
                     var rect=Dock.Place(gap,b.Dpi,h.Position,h.Vertical,h.Format);
                     if(rect.IsEmpty)continue;
-                    if(d.Attach(b,rect))keep.Add(b.Handle);
+                    if(d.Attach(b,rect,gap))keep.Add(b.Handle);
                     break;
                 }
             }catch(System.ComponentModel.Win32Exception){}
