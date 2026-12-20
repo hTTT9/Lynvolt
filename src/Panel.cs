@@ -197,7 +197,7 @@ class Panel:Surface {
     }
     bool sliding;
     void Slide(int x){
-        h.Transparency=Math.Max(0,Math.Min(90,(int)Math.Round((x/scale-40)*90/436)));
+        h.Transparency=Math.Max(0,Math.Min(100,(int)Math.Round((x/scale-40)*100/436)));
         h.Bars.Layout();Invalidate();
     }
     protected override void OnMouseDown(MouseEventArgs e){
@@ -223,7 +223,7 @@ class Panel:Surface {
             var state=g.Save();
             using(var clip=Round(476-width,147,width,34,11)){
                 g.SetClip(clip);g.DrawImage(b,476-width,147,width,34);
-                Box(Color.FromArgb(255*h.Transparency/100,Card),476-width,147,width,34,11);
+
             }
             g.Restore(state);
         }
@@ -241,13 +241,13 @@ class Panel:Surface {
             Box(h.Icons==i?Lilac:Card,x,347,154,42,12);
             Txt(new[]{"Устройства","Кольца","Буквы"}[i],x,367,154,15,h.Icons==i?Bg:White,true,1);
         }
-        Txt("Прозрачность",26,418,345,16,White,true);
+        Txt("Прозрачность фона",26,418,345,16,White,true);
         Txt(h.Transparency+"%",380,418,108,16,Mint,true,2);
-        int len=h.Transparency*436/90;
+        int len=h.Transparency*436/100;
         Box(LineColor,40,453,436,6,3);
         if(len>5)Box(Mint,40,453,len,6,3);
         Box(Mint,30+len,446,20,20,10);
-        Txt(h.Format==2?"В формате «Только числа» значки скрыты":"Перетащите виджет мышью вдоль панели задач",22,494,472,14,Soft,false,1);
+        Txt(h.Format==2?"В формате «Только числа» значки скрыты":"При 100% останутся только значки и заряд",22,494,472,14,Soft,false,1);
         Box(Card,22,525,230,44,12);Txt("Сбросить",22,546,230,16,White,true,1);
         Box(Mint,262,525,232,44,12);Txt("Готово",262,546,232,16,Bg,true,1);
     }
@@ -290,7 +290,7 @@ class Panel:Surface {
         }
         g.DrawImage(logo,196,165,124,124);
         Txt("Lynvolt",34,324,448,34,White,true,1);
-        Txt("Версия 3.2.0",34,360,448,15,Lilac,true,1);
+        Txt("Версия 3.3.0",34,360,448,15,Lilac,true,1);
         Txt("Монитор заряда беспроводных устройств",28,396,460,16,Soft,false,1);
         Box(Hot==50?C(0x91f7ef):Mint,66,425,384,56,15);
         Txt("github.com/hTTT9   ↗",66,452,384,18,Bg,true,1);

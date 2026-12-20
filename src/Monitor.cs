@@ -12,8 +12,8 @@ using System.Reflection;
 [assembly: AssemblyCompany("hTTT9")]
 [assembly: AssemblyProduct("Lynvolt")]
 [assembly: AssemblyTitle("Lynvolt")]
-[assembly: AssemblyVersion("3.2.0.0")]
-[assembly: AssemblyFileVersion("3.2.0.0")]
+[assembly: AssemblyVersion("3.3.0.0")]
+[assembly: AssemblyFileVersion("3.3.0.0")]
 namespace Lynvolt {
 class Reading {
     public readonly string Name;
@@ -130,7 +130,7 @@ class Hub : ApplicationContext {
                     if(a.Length>=12){
                         Theme=Math.Max(0,Math.Min(3,int.Parse(a[9])));
                         Icons=Math.Max(0,Math.Min(2,int.Parse(a[10])));
-                        Transparency=Math.Max(0,Math.Min(90,int.Parse(a[11])));
+                        Transparency=Math.Max(0,Math.Min(100,int.Parse(a[11])));
                     }
                     if(a.Length>=9){
                         Position=Math.Max(0,Math.Min(100,int.Parse(a[5])));

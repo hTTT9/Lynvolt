@@ -9,11 +9,15 @@ class Dock : NativeWindow {
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr w,IntPtr after,int x,int y,int width,int height,uint flags);
     [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr w);
     [DllImport("user32.dll")] static extern bool ValidateRect(IntPtr w,IntPtr r);
-    [DllImport("user32.dll")] static extern bool InvalidateRect(IntPtr w,IntPtr r,bool clear);
-    [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr w,IntPtr region,bool redraw);
-    [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int x,int y,int w,int h,int a,int b);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc,IntPtr bitmap);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
-    [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr w,uint key,byte opacity,uint flags);
+    [DllImport("user32.dll",SetLastError=true)] static extern bool UpdateLayeredWindow(
+        IntPtr window,IntPtr dest,IntPtr position,ref Size size,IntPtr source,ref Point origin,
+        uint colorKey,ref Blend blend,uint flags);
+    [StructLayout(LayoutKind.Sequential)]
+    struct Blend {public byte Operation,Flags,Opacity,AlphaFormat;}
     Hub h;
     [DllImport("user32.dll")] static extern IntPtr SetCapture(IntPtr w);
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
@@ -47,18 +51,34 @@ class Dock : NativeWindow {
         room=gap.Width-rect.Width-2*(int)Math.Round(5*Math.Min(bar.Dpi/96.0,(gap.Height-2)/34.0));
         if(alpha!=h.Transparency||last!=rect||!Bar.IsWindowVisible(Handle)){
             last=rect;scale=rect.Height/34f;
-            // The Windows 11 composition surface covers ordinary GDI children.
             alpha=h.Transparency;
-            if(!SetLayeredWindowAttributes(Handle,0,(byte)(255*(100-alpha)/100),2)){Close();return false;}
-            int r=(int)(22*scale);
-            var region=CreateRoundRectRgn(0,0,rect.Width+1,rect.Height+1,r,r);
-            if(SetWindowRgn(Handle,region,false)==0)DeleteObject(region);
             if(!SetWindowPos(Handle,IntPtr.Zero,rect.X,rect.Y,rect.Width,rect.Height,0x50)){Close();return false;}
-            Refresh();
+            if(!Present()){Close();return false;}
         }
         return true;
     }
-    public void Refresh(){if(Handle!=IntPtr.Zero)InvalidateRect(Handle,IntPtr.Zero,false);}
+    public void Refresh(){if(Handle!=IntPtr.Zero&&!Present())Close();}
+    bool Present(){
+        // Premultiplied pixel alpha keeps text and icons independent of the backdrop.
+        using(var bmp=new Bitmap(last.Width,last.Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb)){
+            using(var canvas=Graphics.FromImage(bmp))h.Widget.PaintStrip(canvas,scale,last.Width);
+            var dc=CreateCompatibleDC(IntPtr.Zero);
+            if(dc==IntPtr.Zero)return false;
+            IntPtr bitmap=IntPtr.Zero,old=IntPtr.Zero;
+            try{
+                bitmap=bmp.GetHbitmap(Color.FromArgb(0));
+                old=SelectObject(dc,bitmap);
+                if(old==IntPtr.Zero)return false;
+                var size=last.Size;var origin=Point.Empty;
+                var blend=new Blend{Opacity=255,AlphaFormat=1};
+                return UpdateLayeredWindow(Handle,IntPtr.Zero,IntPtr.Zero,ref size,dc,ref origin,0,ref blend,2);
+            }finally{
+                if(old!=IntPtr.Zero)SelectObject(dc,old);
+                if(bitmap!=IntPtr.Zero)DeleteObject(bitmap);
+                DeleteDC(dc);
+            }
+        }
+    }
     public static Point Offset(int x,int y,int dx,int dy,int room,float scale){
         int next=room<=0?x:x+(int)Math.Round(dx*100.0/room);
         return new Point(Math.Max(0,Math.Min(100,next)),Math.Max(-8,Math.Min(8,y+(int)Math.Round(dy/scale))));
@@ -74,10 +94,6 @@ class Dock : NativeWindow {
             case 0x20:Cursor.Current=Cursors.Hand;m.Result=(IntPtr)1;return;
             case 15:
                 ValidateRect(Handle,IntPtr.Zero);
-                if(last.Width>0)using(var bmp=new Bitmap(last.Width,last.Height)){
-                    using(var canvas=Graphics.FromImage(bmp))h.Widget.PaintStrip(canvas,scale,last.Width);
-                    using(var target=Graphics.FromHwnd(Handle))target.DrawImageUnscaled(bmp,0,0);
-                }
                 return;
             case 0x201:
                 down=true;drag=false;start=Pointer(m.LParam);

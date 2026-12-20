@@ -65,9 +65,10 @@ abstract class Surface : Form {
     protected void Draw(Graphics graphics,float k){
         g=graphics;g.ScaleTransform(k,k);g.SmoothingMode=SmoothingMode.AntiAlias;g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
         g.InterpolationMode=InterpolationMode.HighQualityBicubic;
-        Box(H<100?Strip.Background(h.Theme):Bg,0,0,W,H,H<100?14:22);
+        int opacity=H<100?255*(100-h.Transparency)/100:255;
+        if(opacity>0)Box(H<100?Color.FromArgb(opacity,Strip.Background(h.Theme)):Bg,0,0,W,H,H<100?11:22);
         PaintContent();
-        using(var shape=Round(.5f,.5f,W-1,H-1,H<100?14:22))using(var p=new Pen(C(0x393e60)))g.DrawPath(p,shape);
+        if(opacity>0)using(var shape=Round(.5f,.5f,W-1,H-1,H<100?11:22))using(var p=new Pen(Color.FromArgb(opacity,C(0x393e60))))g.DrawPath(p,shape);
     }
     protected static GraphicsPath Round(float x,float y,float w,float h,float r){
         var p=new GraphicsPath(); float d=Math.Min(Math.Min(w,h),2*r);
@@ -112,7 +113,7 @@ class Strip:Surface {
     public Strip(Hub hub):base(hub,198,34){}
     public void PaintStrip(Graphics canvas,float factor,int width){
         W=(int)Math.Round(width/factor);
-        canvas.Clear(Background(h.Theme));Draw(canvas,factor);
+        canvas.Clear(Color.Transparent);Draw(canvas,factor);
     }
     protected override int Hit(int x,int y){return 0;}
     protected override void Clicked(int id){}
@@ -121,7 +122,7 @@ class Strip:Surface {
         for(int i=0;i<3;i++){
             int cell=W/3,x=cell*i;
             var d=h.Devices[i];var c=d.Live?Ink(h.Theme,i):Soft;
-            if(i>0)Stroke(LineColor,1,x,9,x,25);
+            if(i>0)Stroke(Color.FromArgb(255*(100-h.Transparency)/100,LineColor),1,x,9,x,25);
             int start=small?0:full?23:21;
             if(!small){
                 if(h.Icons==0)DeviceGlyph(i,x+5,8,18,c);
