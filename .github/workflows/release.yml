@@ -1,22 +1,52 @@
-name: Выпуск Lynvolt
+﻿name: Выпуск Lynvolt
 on:
   push:
+    branches: [main]
     tags: ['v*']
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: lynvolt-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: windows-latest
+    timeout-minutes: 12
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Проверить, собрать и упаковать
+
+      - name: Проверить версию, тесты и сборку
+        id: build
         shell: pwsh
-        run: ./pack.ps1 -Tag $env:GITHUB_REF_NAME
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -cnotmatch '^(v[0-9]+\.[0-9]+\.[0-9]+)(-check\.[0-9]+)?$') {
+              throw "Invalid release tag $env:GITHUB_REF_NAME"
+            }
+            $tag = $Matches[1]
+            ./pack.ps1 -Tag $tag
+            if ($tag -ceq $env:GITHUB_REF_NAME) {
+              "publish=true" >> $env:GITHUB_OUTPUT
+            }
+          } else {
+            ./pack.ps1
+          }
+          foreach ($line in Get-Content dist/SHA256SUMS.txt) {
+            $hash, $file = $line -split '  ', 2
+            if ((Get-FileHash "dist/$file").Hash -ne $hash) { throw "Checksum mismatch for $file" }
+          }
+
       - name: Опубликовать выпуск
+        if: steps.build.outputs.publish == 'true' && github.ref_type == 'tag'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
