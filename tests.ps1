@@ -1,0 +1,7 @@
+$ErrorActionPreference='Stop'
+Set-Location $PSScriptRoot
+New-Item -ItemType Directory -Force dist | Out-Null
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:exe /main:Checks /platform:x64 /out:dist\Checks.exe src\*.cs tests\Checks.cs
+if ($LASTEXITCODE) {throw 'Compilation failed'}
+.\dist\Checks.exe
+if ($LASTEXITCODE) {throw 'Checks failed'}

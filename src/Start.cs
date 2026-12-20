@@ -1,0 +1,35 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Windows.Forms;
+using System.Runtime.InteropServices;
+namespace Lynvolt {
+class Start {
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [STAThread] static void Main(string[] args){
+        SetProcessDPIAware();
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        if(Array.IndexOf(args,"--preview")>=0){
+            var sim=new Hub(true);sim.Restore();var paths=Radio.Paths();
+            for(int i=0;i<3;i++){
+                bool power;int n=Radio.Sample(paths[i],i,out power);
+                sim.Devices[i].Apply(paths[i]!=null,n,power,Hub.Now,0);
+            }
+            sim.Started=true;sim.LastPoll=Hub.Now;
+            for(int j=0;j<3;j++){sim.Window.Tab=j;sim.Window.Render("panel"+j+".png");}
+            sim.Widget.Render("widget.png");return;
+        }
+        bool first;
+        using(var mutex=new Mutex(true,@"Local\hTTT9.Lynvolt3",out first)){
+            if(!first){
+                var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Lynvolt","3");
+                Directory.CreateDirectory(path);File.WriteAllText(Path.Combine(path,"open"),"");return;
+            }
+            var hub=new Hub(false);
+            if(Array.IndexOf(args,"--show")>=0)hub.Open(0);
+            Application.Run(hub);
+        }
+    }
+}
+}
