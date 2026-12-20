@@ -25,13 +25,29 @@ class Dock : NativeWindow {
     Point start;
     int startX,startY,room,alpha=-1;
     Rectangle last;
+    int[] cells=new int[0];
+    int offset;
+    int[] previousPins=new int[0];
+    long nextPage;
+    public void ShowCells(int[] pins,int count){
+        if(!previousPins.SequenceEqual(pins)||cells.Length!=count){
+            previousPins=pins;offset=0;nextPage=Hub.Now+12;
+        }else if(pins.Length<=count)offset=0;
+        else if(Hub.Now>=nextPage&&!down&&!last.IsEmpty){
+            offset=(offset+count)%pins.Length;nextPage=Hub.Now+12;
+        }
+        if(nextPage==0)nextPage=Hub.Now+12;
+        var current=Enumerable.Range(0,count).Select(i=>pins[(offset+i)%pins.Length]).ToArray();
+        if(!cells.SequenceEqual(current)){cells=current;alpha=-1;}
+    }
     float scale;
     public Dock(Hub owner){h=owner;}
     public void Close(){if(Handle!=IntPtr.Zero)DestroyHandle();last=Rectangle.Empty;}
-    public static Rectangle Place(Rectangle gap,int dpi,int position,int vertical,int mode){
+    public static Rectangle Place(Rectangle gap,int dpi,int position,int vertical,int mode,int count=3){
         double k=Math.Min(dpi/96.0,(gap.Height-2)/34.0);
         if(k<.65)return Rectangle.Empty;
-        foreach(int width in new[]{198,162,117}.Skip(mode)){
+        foreach(int cell in new[]{66,54,39}.Skip(mode)){
+            int width=cell*count;
             int w=(int)Math.Round(width*k),height=(int)Math.Round(34*k),pad=(int)Math.Round(5*k);
             int room=gap.Width-w-pad*2;
             if(room<0)continue;
@@ -61,7 +77,7 @@ class Dock : NativeWindow {
     bool Present(){
         // Premultiplied pixel alpha keeps text and icons independent of the backdrop.
         using(var bmp=new Bitmap(last.Width,last.Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb)){
-            using(var canvas=Graphics.FromImage(bmp))h.Widget.PaintStrip(canvas,scale,last.Width);
+            using(var canvas=Graphics.FromImage(bmp))h.Widget.PaintStrip(canvas,scale,last.Width,cells.Length==0?null:cells);
             var dc=CreateCompatibleDC(IntPtr.Zero);
             if(dc==IntPtr.Zero)return false;
             IntPtr bitmap=IntPtr.Zero,old=IntPtr.Zero;
@@ -114,7 +130,11 @@ class Dock : NativeWindow {
                 if(!down)return;
                 down=false;ReleaseCapture();
                 if(drag){h.Save();return;}
-                h.Selected=Math.Min(2,((int)m.LParam&65535)*3/Math.Max(1,last.Width));h.Open(0);return;
+                if(cells.Length>0){
+                    int slot=Math.Min(cells.Length-1,((int)m.LParam&65535)*cells.Length/Math.Max(1,last.Width));
+                    h.Selected=cells[slot];h.Open(0);
+                }
+                return;
             case 0x205:h.Open(3);return;
             case 0x208:h.Poll(true);return;
         }
@@ -135,14 +155,17 @@ class Docks {
     public void Layout(){
         if(closed)return;
         var keep=new HashSet<IntPtr>();
-        if(h.Compact)foreach(var b in bars){
+        var pins=h.Pins;
+        if(h.Compact&&pins.Length>0)foreach(var b in bars){
             if(h.ScreenMode!=2&&b.Primary!=(h.ScreenMode==0))continue;
             Dock d;
             if(!children.TryGetValue(b.Handle,out d))children[b.Handle]=d=new Dock(h);
             try{
+                for(int n=Math.Min(pins.Length,Math.Max(1,b.Bounds.Width/24));n>0&&!keep.Contains(b.Handle);n--)
                 foreach(var gap in b.Gaps){
-                    var rect=Dock.Place(gap,b.Dpi,h.Position,h.Vertical,h.Format);
+                    var rect=Dock.Place(gap,b.Dpi,h.Position,h.Vertical,h.Format,n);
                     if(rect.IsEmpty)continue;
+                    d.ShowCells(pins,n);
                     if(d.Attach(b,rect,gap))keep.Add(b.Handle);
                     break;
                 }
@@ -151,7 +174,7 @@ class Docks {
         foreach(var key in children.Keys.Where(k=>!keep.Contains(k)).ToArray()){
             children[key].Close();children.Remove(key);
         }
-        string status=!h.Compact?"Виджет выключен":keep.Count==0?"Нет места или панель недоступна":keep.Count>1?"На обеих панелях задач":"На панели задач";
+        string status=!h.Compact?"Виджет выключен":pins.Length==0?"Выберите устройства для виджета":keep.Count==0?"Нет места или панель недоступна":keep.Count>1?"На обеих панелях задач":"На панели задач";
         if(status!=Status){Status=status;h.Window.Invalidate();}
     }
     public void Scan(){

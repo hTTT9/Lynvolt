@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -12,8 +12,11 @@ class SystemBattery {
     [DllImport("setupapi.dll",CharSet=CharSet.Unicode)] static extern bool SetupDiGetDevicePropertyW(IntPtr set,ref Device dev,ref Key key,out uint type,byte[] buf,int length,out uint size,uint flags);
     [DllImport("setupapi.dll",CharSet=CharSet.Unicode)] static extern bool SetupDiGetDeviceRegistryProperty(IntPtr set,ref Device dev,uint prop,out uint type,byte[] buf,int length,out uint size);
     public static bool Valid(uint type,uint size,byte level){return type==3&&size==1&&level<=100;}
-    public static string[] Scan(){
-        var result=new SortedSet<string>();
+    [DllImport("setupapi.dll",CharSet=CharSet.Unicode)] static extern bool SetupDiGetDeviceInstanceId(IntPtr set,ref Device dev,StringBuilder id,int length,out uint size);
+    public string Id,Name;
+    public int Level;
+    public static SystemBattery[] Scan(){
+        var result=new List<SystemBattery>();
         var key=new Key{fmt=new Guid("104EA319-6EE2-4701-BD47-8DDBF425BBE5"),id=2};
         var set=SetupDiGetClassDevs(IntPtr.Zero,null,IntPtr.Zero,6);
         if(set==new IntPtr(-1))return null;
@@ -26,10 +29,15 @@ class SystemBattery {
                 if(SetupDiGetDeviceRegistryProperty(set,ref dev,12,out type,data,data.Length,out size)||
                    SetupDiGetDeviceRegistryProperty(set,ref dev,0,out type,data,data.Length,out size))
                     name=Encoding.Unicode.GetString(data,0,(int)size).TrimEnd('\0');
-                result.Add(level+"%   "+name);
+                var id=new StringBuilder(512);
+                if(!SetupDiGetDeviceInstanceId(set,ref dev,id,id.Capacity,out size))continue;
+                using(var hash=System.Security.Cryptography.SHA256.Create()){
+                    string keyId=Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(id.ToString().ToUpperInvariant())));
+                    result.Add(new SystemBattery{Id=keyId,Name=name,Level=level});
+                }
             }
         }finally{SetupDiDestroyDeviceInfoList(set);}
-        return new List<string>(result).ToArray();
+        return result.ToArray();
     }
 }
 }

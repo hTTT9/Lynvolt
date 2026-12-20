@@ -91,6 +91,7 @@ abstract class Surface : Form {
         }
     }
     protected void DeviceGlyph(int i,float x,float y,float size,Color c){
+        if(i>=3){Txt("W"+(i-2),x,y+size/2,size,size*.53f,c,true,1);return;}
         var st=g.Save();g.TranslateTransform(x,y);g.ScaleTransform(size/32,size/32);
         using(var p=new Pen(c,2.2f)){
             if(i==0){
@@ -111,25 +112,30 @@ class Strip:Surface {
     public static Color Background(int n){return new[]{Bg,C(0x082b40),C(0x392136),C(0x17181c)}[n];}
     public static Color Ink(int n,int i){return Colors[n][i];}
     public Strip(Hub hub):base(hub,198,34){}
-    public void PaintStrip(Graphics canvas,float factor,int width){
+    int[] cells;
+    public void PaintStrip(Graphics canvas,float factor,int width,int[] slots=null){
+        cells=slots??h.Pins.Take(4).ToArray();
         W=(int)Math.Round(width/factor);
         canvas.Clear(Color.Transparent);Draw(canvas,factor);
     }
     protected override int Hit(int x,int y){return 0;}
     protected override void Clicked(int id){}
     protected override void PaintContent(){
-        bool small=W<145,full=W>180;
-        for(int i=0;i<3;i++){
-            int cell=W/3,x=cell*i;
-            var d=h.Devices[i];var c=d.Live?Ink(h.Theme,i):Soft;
+        var ids=cells??h.Pins;
+        if(ids.Length==0){Txt("Нет устройств",0,16,W,14,Soft,true,1);return;}
+        int cell=W/ids.Length;
+        bool small=cell<48,full=cell>60;
+        for(int i=0;i<ids.Length;i++){
+            int k=ids[i],x=cell*i;
+            var d=h.Devices[k];var c=d.Live?Ink(h.Theme,k%3):Soft;
             if(i>0)Stroke(Color.FromArgb(255*(100-h.Transparency)/100,LineColor),1,x,9,x,25);
             int start=small?0:full?23:21;
             if(!small){
-                if(h.Icons==0)DeviceGlyph(i,x+5,8,18,c);
+                if(h.Icons==0)DeviceGlyph(k,x+5,8,18,c);
                 else if(h.Icons==1){
                     using(var pen=new Pen(LineColor,3))g.DrawEllipse(pen,x+6,10,14,14);
                     using(var pen=new Pen(c,3))g.DrawArc(pen,x+6,10,14,14,-90,Math.Max(1,d.Level*3.6f));
-                }else Txt(new[]{"Н","М","К"}[i],x+3,16,20,13,c,true,1);
+                }else Txt(k<3?new[]{"Н","М","К"}[k]:"W"+(k-2),x+3,16,20,13,c,true,1);
             }
             string value=d.Level<0?"–":(d.Live?"":"~")+d.Level+(full?"%":"");
             Txt(value,x+start,16,cell-start,value.Length>4?11:value.Length==4?12:14,d.Live&&!d.Power&&d.Level<=h.Threshold?Red:small?c:White,true,1);

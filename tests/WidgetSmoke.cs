@@ -39,7 +39,22 @@ class WidgetSmoke {
             SendMessage(d.Handle,512,(IntPtr)1,(IntPtr)(19*65536+85));
             SendMessage(d.Handle,514,IntPtr.Zero,(IntPtr)(19*65536+85));
             Console.WriteLine("drag 50,0 -> {0},{1}",h.Position,h.Vertical);
-            return h.Position>50&&h.Vertical==3?0:3;
+            if(h.Position<=50||h.Vertical!=3)return 3;
+            h.Transparency=0;
+            h.Merge(new[]{new SystemBattery{Id="sample",Name="Sample",Level=81}},Hub.Now,new System.Collections.Generic.List<string>());
+            h.Arrange(3,1);h.Arrange(3,2);
+            foreach(int n in new[]{4,2,1}){
+                d.ShowCells(h.Pins,n);
+                if(!d.Attach(b,Dock.Place(gap,b.Dpi,50,0,0,n),gap))return 5;
+                Application.DoEvents();System.Threading.Thread.Sleep(180);
+                Bar.Rect r;Bar.GetWindowRect(d.Handle,out r);
+                Console.WriteLine("{0} cells, width {1}",n,r.R-r.L);
+                if(args.Length>0)using(var bmp=new Bitmap(r.R-r.L,r.B-r.T)){
+                    using(var g=Graphics.FromImage(bmp))g.CopyFromScreen(r.L,r.T,0,0,bmp.Size);
+                    bmp.Save("dist/cells"+n+".png");
+                }
+            }
+            return 0;
         }finally{d.Close();}
     }
 }

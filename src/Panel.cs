@@ -17,7 +17,9 @@ class Panel:Surface {
         if(y<68)return x>=464?1:x>=418?2:0;
         if(y>=72&&y<116&&x>=22&&x<494)return x<179?3:x<336?4:5;
         if(Tab==0){
+            if(h.Shown.Length==0)return y>=290&&y<338&&x>=99&&x<417?25:0;
             if(x>=22&&x<494&&y>=132&&y<378)return 10+(y-132)/82;
+            if(h.Shown.Length>3&&y>=530&&x>=22&&x<330)return x<174?28:29;
             if(y>=390&&y<437&&x>=35&&x<330)return 24;
             if(y>=396&&y<436&&x>=339&&x<484)return x<410?21:22;
             if(y>=535&&x>=341)return 23;
@@ -46,6 +48,10 @@ class Panel:Surface {
             if(y>=132&&y<181)return 90+(x-22)/158;
             if(y>=523&&y<572)return 93;
         }
+        if(Tab==6&&y>=188&&y<488&&x>=22&&x<494){
+            int row=page*5+(y-188)/60;
+            if(row<h.Order.Count)return 100+row*5+(x<264?4:x<319?0:x<389?1:x<439?2:3);
+        }
         if(Tab==6&&y>=520&&x>=22&&x<494)return x<153?26:x>360?27:93;
         if(Tab==2&&x>=40&&x<476){
             if(y>=317&&y<370)return 51;
@@ -55,10 +61,31 @@ class Panel:Surface {
         return 0;
     }
     protected override void Clicked(int id){
+        if(id>=100){
+            int row=(id-100)/5,action=(id-100)%5;
+            if(row>=h.Order.Count)return;
+            int k=h.Order[row];
+            if(action==4){
+                if(!h.Devices[k].Visible)h.Arrange(row,0);
+                h.Selected=k;Tab=0;
+            }else{
+                h.Arrange(row,action);
+                page=h.Order.IndexOf(k)/5;
+            }
+            h.RefreshTray();h.Bars.Layout();h.Bars.Refresh();h.Save();Invalidate();return;
+        }
         if(id==1){Hide();return;}
         if(id==2){WindowState=FormWindowState.Minimized;return;}
         if(id>=3&&id<=5)Tab=id-3;
-        if(id>=10&&id<=12)h.Selected=id-10;
+        if(id>=10&&id<=12){
+            var slots=OverviewSlots();
+            if(id-10<slots.Length)h.Selected=slots[id-10];
+        }
+        if(id==28||id==29){
+            var shown=h.Shown;int pos=Array.IndexOf(shown,h.Selected)/3;
+            int pages=(shown.Length+2)/3;
+            h.Selected=shown[((pos+(id==28?-1:1)+pages)%pages)*3];
+        }
         if(id==21||id==22)Hours=id==21?24:168;
         if(id==23)h.Poll(true);
         if(id==30)h.Toggle();
@@ -67,10 +94,14 @@ class Panel:Surface {
         if(id==24)Tab=5;
         if(id==25){Tab=6;page=0;h.Poll(true);}
         if(id==26&&page>0)page--;
-        if(id==27&&h.Extra!=null&&(page+1)*5<h.Extra.Length)page++;
+        if(id==27&&(page+1)*5<h.Order.Count)page++;
         if(id==51){h.CheckUpdates=!h.CheckUpdates;}
         if(id==52)h.Update.Check(true);
-        if(id>=90&&id<=92)h.Selected=id-90;
+        if(id==90||id==92){
+            var shown=h.Shown;
+            h.Selected=shown[(Array.IndexOf(shown,h.Selected)+(id==90?-1:1)+shown.Length)%shown.Length];
+        }
+        if(id==91)Tab=6;
         if(id==93)Tab=0;
         if(id>=80&&id<=89){
             if(id<=83)h.Theme=id-80;
@@ -99,7 +130,7 @@ class Panel:Surface {
         g.DrawImage(logo,19,12,46,46);Txt("Lynvolt",71,33,150,25,White,true);
         if(Tab==0){
             Box(Hot==25?LineColor:Card,248,17,162,35,11);
-            Txt("Ещё устройства  ›",248,34,162,14,Mint,true,1);
+            Txt("Мой список  ›",248,34,162,14,Mint,true,1);
         }
         if(h.Update.Available!=null)Box(Gold,473,81,8,8,4);
         if(Hot==1||Hot==2)Box(LineColor,Hot==1?464:418,15,36,36,10);
@@ -112,13 +143,22 @@ class Panel:Surface {
         }
         if(Tab==0)Overview();else if(Tab==1)Settings();else if(Tab==3)Placement();else if(Tab==4)StylePage();else if(Tab==5)Stats();else if(Tab==6)More();else About();
     }
+    int[] OverviewSlots(){
+        var shown=h.Shown;
+        return shown.Skip(Array.IndexOf(shown,h.Selected)/3*3).Take(3).ToArray();
+    }
     void Overview(){
-        for(int i=0;i<3;i++){
-            int y=132+82*i;var d=h.Devices[i];Color c=Accent[i];
+        var slots=OverviewSlots();
+        if(slots.Length==0){
+            Txt("Устройства скрыты",22,255,472,22,White,true,1);
+            Box(Mint,99,290,318,48,13);Txt("Выбрать устройства",99,313,318,16,Bg,true,1);return;
+        }
+        for(int i=0;i<slots.Length;i++){
+            int k=slots[i],y=132+82*i;var d=h.Devices[k];Color c=Accent[k%3];
             Box(Hot==10+i?C(0x262b50):Card,22,y,472,74,16);
-            if(h.Selected==i)using(var b=Round(22.7f,y+.7f,470.6f,72.6f,16))using(var p=new Pen(Color.FromArgb(179,c),1.4f))g.DrawPath(p,b);
-            Box(Color.FromArgb(24,c),37,y+13,48,48,14); DeviceGlyph(i,46,y+22,30,c);
-            Txt(d.Name,99,y+23,278,17,White,true);
+            if(h.Selected==k)using(var b=Round(22.7f,y+.7f,470.6f,72.6f,16))using(var p=new Pen(Color.FromArgb(179,c),1.4f))g.DrawPath(p,b);
+            Box(Color.FromArgb(24,c),37,y+13,48,48,14); DeviceGlyph(k,46,y+22,30,c);
+            Txt(d.Name,99,y+23,255,17,White,true);
             string state=h.Started?d.Status:"Поиск устройств";
             if(d.Live&&d.Power)state+="  ·  "+d.Age(Hub.Now).ToLowerInvariant();
             if(!d.Live && d.Time!=0)state+="  ·  "+d.Age(Hub.Now).ToLowerInvariant();
@@ -128,7 +168,7 @@ class Panel:Surface {
         }
         var sel=h.Devices[h.Selected];
         Box(Card,22,389,472,133,16);
-        DeviceGlyph(h.Selected,39,405,22,Accent[h.Selected]);
+        DeviceGlyph(h.Selected,39,405,22,Accent[h.Selected%3]);
         Txt("История",71,416,100,17,White,true);Box(LineColor,169,402,149,28,8);Txt("Прогноз  ›",169,415,149,14,Mint,true,1);
         for(int i=0;i<2;i++){
             int x=342+i*69;bool active=Hours==(i==0?24:168);
@@ -143,7 +183,7 @@ class Panel:Surface {
                 Stroke(LineColor,1,72,443+j*23,472,443+j*23);
                 Txt((100-50*j)+"%",32,442+j*23,34,11,Soft,false,2);
             }
-            var col=Accent[h.Selected];float px=0,py=0;long prev=0;
+            var col=Accent[h.Selected%3];float px=0,py=0;long prev=0;
             foreach(var m in log){
                 float x=72+400f*(m.Item1-start)/(Hours*3600),y=489-.46f*m.Item2;
                 if(prev>0 && m.Item1-prev<=750)Stroke(col,2.4f,px,py,x,py,x,y);
@@ -154,9 +194,18 @@ class Panel:Surface {
             Txt(Hours==24?"Сутки назад":"Неделю назад",72,503,140,12,Soft);
             Txt("Сейчас",354,503,118,12,Soft,false,2);
         }
-        int count=h.Devices.Count(d=>d.Live);
-        Box(count==3?Mint:Gold,29,552,8,8,4);
-        Txt(h.Started?("На связи "+count+" из 3  ·  "+new DateTime(h.LastPoll*TimeSpan.TicksPerSecond,DateTimeKind.Utc).ToLocalTime().ToString("HH:mm:ss")):"Проверяем приёмники",47,555,276,14,Soft);
+        var shown=h.Shown;
+        if(shown.Length>3){
+            int p=Array.IndexOf(shown,h.Selected)/3;
+            Box(Card,22,533,308,44,12);
+            Txt("‹",22,553,60,24,Mint,true,1);
+            Txt((p+1)+" / "+((shown.Length+2)/3)+"   ·   "+shown.Length+" устр.",76,554,200,14,White,true,1);
+            Txt("›",269,553,60,24,Mint,true,1);
+        }else{
+            int count=shown.Count(k=>h.Devices[k].Live);
+            Box(count==shown.Length?Mint:Gold,29,552,8,8,4);
+            Txt(h.Started?"На связи "+count+" из "+shown.Length:"Поиск устройств",47,555,276,14,Soft);
+        }
         Box(Hot==23?C(0x91f7ef):Mint,341,535,153,40,12);
         Txt(h.Busy?"Проверяем…":"Обновить",341,554,153,15,Bg,true,1);
     }
@@ -185,7 +234,7 @@ class Panel:Surface {
     void Placement(){
         Box(Card,22,130,472,52,14);
         Txt(h.Compact?"Предпросмотр":"Выключено",39,155,190,15,h.Compact?Mint:Soft,true);
-        int width=new[]{198,162,117}[h.Format];
+        int width=h.Pins.Length==0?160:new[]{66,54,39}[h.Format]*Math.Min(4,h.Pins.Length);
         using(var b=new Bitmap(width,34)){
             using(var canvas=Graphics.FromImage(b))h.Widget.PaintStrip(canvas,1,width);
             var state=g.Save();
@@ -233,7 +282,7 @@ class Panel:Surface {
     void StylePage(){
         Box(Card,22,131,472,67,16);
         Txt("Виджет",40,164,130,17,White,true);
-        int width=new[]{198,162,117}[h.Format];
+        int width=h.Pins.Length==0?160:new[]{66,54,39}[h.Format]*Math.Min(4,h.Pins.Length);
         using(var b=new Bitmap(width,34)){
             using(var canvas=Graphics.FromImage(b))h.Widget.PaintStrip(canvas,1,width);
             var state=g.Save();
@@ -268,16 +317,15 @@ class Panel:Surface {
         Box(Mint,262,525,232,44,12);Txt("Готово",262,546,232,16,Bg,true,1);
     }
     void Stats(){
-        for(int i=0;i<3;i++){
-            int x=22+i*158;bool on=i==h.Selected;
-            Box(on?Accent[i]:Card,x,132,154,46,12);
-            Txt(new[]{"Наушники","Мышь","Клавиатура"}[i],x,154,154,15,on?Bg:White,true,1);
-        }
+        Box(Card,22,132,472,46,12);
+        Txt("‹",22,153,100,24,Mint,true,1);
+        Txt("Мой список",180,154,156,15,White,true,1);
+        Txt("›",394,153,100,24,Mint,true,1);
         var d=h.Devices[h.Selected];
         var up=new Trend(d,true);var down=new Trend(d,false);
         Box(Card,22,195,472,172,16);
         Txt(d.Name,40,220,325,17,White,true);
-        Txt((d.Live?"":"~")+d.Percent,370,220,104,19,Accent[h.Selected],true,2);
+        Txt((d.Live?"":"~")+d.Percent,370,220,104,19,Accent[h.Selected%3],true,2);
         int limit=h.Threshold>0?h.Threshold:15;
         for(int i=0;i<3;i++){
             int y=262+i*39;
@@ -295,24 +343,34 @@ class Panel:Surface {
         Box(Mint,22,525,472,44,12);Txt("К устройствам",22,546,472,16,Bg,true,1);
     }
     void More(){
-        Txt("Устройства Windows",24,158,460,21,White,true);
-        Txt("Заряд по данным системы, включая Bluetooth",24,189,464,15,Soft);
-        var list=h.Extra;
-        if(list==null||list.Length==0){
-            Box(Card,22,226,472,225,18);
-            Txt(list==null?"Ошибка чтения данных Windows":"Нет дополнительных показаний",22,305,472,18,White,true,1);
-            Txt("Windows должна сообщать заряд устройства.",22,347,472,15,Soft,false,1);
-            Txt("Обновление примерно раз в минуту.",22,378,472,15,Soft,false,1);
-        }else{
-            page=Math.Min(page,(list.Length-1)/5);
-            for(int i=0;i<5&&page*5+i<list.Length;i++){
-                Box(Card,22,212+60*i,472,52,13);
-                Txt(list[page*5+i],40,237+60*i,438,16,Mint,true);
+        Txt("Мой список",25,143,242,20,White,true);
+        Txt("Окно",263,167,56,13,Soft,true,1);
+        Txt("Виджет",319,167,70,13,Soft,true,1);
+        Txt("Порядок",389,167,105,13,Soft,true,1);
+        for(int i=0;i<5&&page*5+i<h.Order.Count;i++){
+            int row=page*5+i,k=h.Order[row],y=188+i*60;
+            var d=h.Devices[k];var c=Accent[k%3];
+            Box(Card,22,y,472,55,13);
+            DeviceGlyph(k,34,y+13,28,c);
+            Txt(d.Name,72,y+17,189,15,White,true);
+            Txt((d.Live||d.Level<0?"":"~")+d.Percent+"  ·  "+d.Status,72,y+38,187,12,Soft);
+            for(int j=0;j<2;j++){
+                int x=j==0?275:337;bool on=j==0?d.Visible:d.Pinned;
+                Box(on?Mint:LineColor,x,y+12,32,31,9);
+                if(on)Stroke(Bg,2.4f,x+8,y+27,x+14,y+33,x+24,y+22);
+                else Stroke(Soft,2,x+10,y+27,x+22,y+27);
+            }
+            for(int j=0;j<2;j++){
+                int x=391+j*49;
+                bool ok=j==0?row>0:row<h.Order.Count-1;
+                if(ok)Box(Hot==100+row*5+2+j?LineColor:Bg,x,y+8,43,39,10);
+                Txt(j==0?"↑":"↓",x,y+25,43,21,ok?White:LineColor,true,1);
             }
         }
+        Txt(h.ScanFailed?"Не удалось прочитать данные Windows":"Нажмите на название, чтобы открыть историю",22,501,472,14,Soft,false,1);
         Txt("‹ Назад",22,548,131,15,page>0?Mint:Soft,true,1);
-        Box(Card,155,525,205,45,11);Txt("К устройствам",155,547,205,15,White,true,1);
-        Txt("Далее ›",360,548,134,15,list!=null&&(page+1)*5<list.Length?Mint:Soft,true,1);
+        Box(Mint,155,525,205,45,11);Txt("Готово   "+(page+1)+" / "+((h.Order.Count+4)/5),155,547,205,15,Bg,true,1);
+        Txt("Далее ›",360,548,134,15,(page+1)*5<h.Order.Count?Mint:Soft,true,1);
     }
     void About(){
         Box(Card,22,134,472,419,21);

@@ -18,9 +18,15 @@ class Start {
                 bool power;int n=Radio.Sample(paths[i],i,out power);
                 sim.Devices[i].Apply(paths[i]!=null,n,power,Hub.Now,0);
             }
+            sim.Merge(SystemBattery.Scan(),Hub.Now,new System.Collections.Generic.List<string>());
             sim.Started=true;sim.LastPoll=Hub.Now;
             for(int j=0;j<7;j++){sim.Window.Tab=j;sim.Window.Render("panel"+j+".png");}
-            sim.Widget.Render("widget.png");return;
+            int width=Math.Max(1,Math.Min(4,sim.Pins.Length))*new[]{66,54,39}[sim.Format];
+            using(var bmp=new System.Drawing.Bitmap(width,34)){
+                using(var canvas=System.Drawing.Graphics.FromImage(bmp))sim.Widget.PaintStrip(canvas,1,width);
+                bmp.Save("widget.png",System.Drawing.Imaging.ImageFormat.Png);
+            }
+            return;
         }
         bool first;
         using(var mutex=new Mutex(true,@"Local\hTTT9.Lynvolt3",out first)){

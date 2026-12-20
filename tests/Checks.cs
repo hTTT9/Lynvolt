@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Text;
+using System.Linq;
 using Lynvolt;
 class Checks {
     static int count;
@@ -7,7 +8,7 @@ class Checks {
         if(!ok)throw new Exception(label);
         count++;Console.WriteLine("OK "+label);
     }
-    static void Main(){
+    [STAThread] static void Main(){
         var gap=new System.Drawing.Rectangle(1425,0,215,48);
         Check(Dock.Place(gap,96,100,0,0).Right==1635,"tray margin");
         Check(Dock.Place(gap,96,0,0,0).Left==1430,"left margin");
@@ -69,6 +70,34 @@ class Checks {
         var asset=new Updates.Asset{size=3,digest="sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"};
         Check(Updates.Matches(asset,Encoding.ASCII.GetBytes("abc")),"release digest");
         Check(!Updates.Matches(asset,Encoding.ASCII.GetBytes("abd")),"tampered download");
+        var hub=new Hub(true);
+        var alerts=new System.Collections.Generic.List<string>();
+        long now=Hub.Now;
+        hub.LoadRows(new[]{"15\t1\t0\t0\t2","P\t1\t"+(now-60)+"\t35"});
+        Check(hub.Selected==2&&hub.Devices[1].Log.Count==1,"legacy data");
+        var first=new SystemBattery{Id="a",Name="Same",Level=19};
+        var second=new SystemBattery{Id="b",Name="Same",Level=50};
+        for(int i=0;i<=7;i++){
+            first.Level=19-i;second.Level=50+i;
+            hub.Merge(i%2==0?new[]{first,second,first}:new[]{second,first},now-600+i*60,alerts);
+        }
+        Check(hub.Devices.Count==5&&hub.Devices[3].Level==12&&hub.Devices[4].Level==57,"same names and reordered discovery");
+        Check(alerts.Count==1,"low charge alert once");
+        Check(new Trend(hub.Devices[3],false).Points==7&&new Trend(hub.Devices[4],true).Points==7,"independent predictions");
+        hub.Arrange(4,1);hub.Arrange(4,2);hub.Arrange(3,2);hub.Arrange(0,0);
+        hub.Selected=4;
+        Check(hub.Pins.SequenceEqual(new[]{1,4,2}),"widget order and hidden device");
+        var copy=new Hub(true);copy.LoadRows(hub.Serialize());
+        Check(copy.Selected==4&&copy.Pins.SequenceEqual(hub.Pins)&&copy.Shown.SequenceEqual(hub.Shown),"persist order");
+        Check(copy.Devices[4].Log.SequenceEqual(hub.Devices[4].Log),"persist history");
+        copy.Merge(new[]{first},now-30,alerts);
+        Check(!copy.Devices[4].Live&&copy.Devices[4].Level==57,"offline cache");
+        second.Name="Renamed";copy.Merge(new[]{second},now,alerts);
+        Check(copy.Devices.Count==5&&copy.Devices[4].Name=="Renamed"&&copy.Devices[4].Log.Count==8,"reconnect renamed device");
+        foreach(int k in copy.Shown)copy.Arrange(copy.Order.IndexOf(k),0);
+        Check(copy.Shown.Length==0&&copy.Pins.Length==0,"empty selection");
+        copy.Arrange(2,1);Check(copy.Selected==4&&copy.Pins.Single()==4,"restore single pin");
+        Check(Dock.Place(gap,96,0,0,0,1).Width==66&&Dock.Place(gap,96,0,0,0,5).Width==330,"variable width");
         Console.WriteLine("{0} passed",count);
     }
 }
