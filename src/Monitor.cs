@@ -12,8 +12,8 @@ using System.Reflection;
 [assembly: AssemblyCompany("hTTT9")]
 [assembly: AssemblyProduct("Lynvolt")]
 [assembly: AssemblyTitle("Lynvolt")]
-[assembly: AssemblyVersion("3.3.0.0")]
-[assembly: AssemblyFileVersion("3.3.0.0")]
+[assembly: AssemblyVersion("3.4.0.0")]
+[assembly: AssemblyFileVersion("3.4.0.0")]
 namespace Lynvolt {
 class Reading {
     public readonly string Name;
@@ -68,21 +68,29 @@ class Hub : ApplicationContext {
     NotifyIcon tray;
     System.Windows.Forms.Timer tick;
     bool closing;
+    public Updates Update;
+    public bool CheckUpdates=true;
+    public string[] Extra=new string[0];
+    long nextCheck,nextScan;
+    public void NotifyUpdate(){
+        tray.ShowBalloonTip(7000,"Lynvolt",Update.Status+". Нажмите для установки.",ToolTipIcon.Info);
+    }
     public Hub(bool demo){
         Demo=demo;
         if(!demo){
             Directory.CreateDirectory(folder);
             try{Restore();}catch(IOException){}catch(FormatException){}catch(OverflowException){}
         }
-        Window=new Panel(this);Widget=new Strip(this);Bars=new Docks(this);
+        Update=new Updates(this);Window=new Panel(this);Widget=new Strip(this);Bars=new Docks(this);
         if(demo)return;
         var _=Window.Handle;
         tray=new NotifyIcon{Icon=Window.Icon,Visible=true,Text="Lynvolt"};
         tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)Open(0);else if(e.Button==MouseButtons.Right)Open(1);};
-        tray.BalloonTipClicked+=(s,e)=>Open(0);
+        tray.BalloonTipClicked+=(s,e)=>Open(Update.Available==null?0:2);
         tick=new System.Windows.Forms.Timer{Interval=1000};
         tick.Tick+=(s,e)=>{
             Bars.Scan();
+            if(CheckUpdates&&Now>=nextCheck){nextCheck=Now+86400;Update.Check(false);}
             if(File.Exists(Path.Combine(folder,"open"))){try{File.Delete(Path.Combine(folder,"open"));Open(0);}catch(IOException){}}
             if(!Busy && Devices.Any(d=>Due(d)))Poll(false);
             if(Window.Visible)Window.Invalidate();
@@ -109,7 +117,7 @@ class Hub : ApplicationContext {
         if(Demo)return;
         try{
             var lines=new List<string>();
-            lines.Add(String.Join("\t",new object[]{Threshold,Compact?1:0,0,0,Selected,Position,Vertical,ScreenMode,Format,Theme,Icons,Transparency}));
+            lines.Add(String.Join("\t",new object[]{Threshold,Compact?1:0,0,0,Selected,Position,Vertical,ScreenMode,Format,Theme,Icons,Transparency,CheckUpdates?1:0}));
             for(int i=0;i<3;i++){
                 var d=Devices[i];
                 lines.Add("S\t"+i+"\t"+d.Time+"\t"+d.Level+"\t"+(d.Alerted?1:0));
@@ -127,6 +135,7 @@ class Hub : ApplicationContext {
             if(line++==0){
                 if(a.Length>=5){
                     Threshold=Math.Max(0,Math.Min(100,int.Parse(a[0])));Compact=a[1]=="1";
+                    if(a.Length>=13)CheckUpdates=a[12]=="1";
                     if(a.Length>=12){
                         Theme=Math.Max(0,Math.Min(3,int.Parse(a[9])));
                         Icons=Math.Max(0,Math.Min(2,int.Parse(a[10])));
@@ -156,8 +165,11 @@ class Hub : ApplicationContext {
         Busy=true; Window.Invalidate();
         bool[] ask=Devices.Select(d=>force || Due(d)).ToArray();
         ThreadPool.QueueUserWorkItem(delegate{
+            bool scan=force||Now>=nextScan;
+            string[] extra=null;
             string[] paths=new string[3]; int[] values={-1,-1,-1};bool[] power=new bool[3];
             try{
+                if(scan){try{extra=SystemBattery.Scan();}catch(Exception ex){Trace.WriteLine(ex.Message);}}
                 paths=Radio.Paths();
                 for(int i=0;i<3;i++)if(ask[i]){
                     try{values[i]=Radio.Sample(paths[i],i,out power[i]);}
@@ -168,6 +180,7 @@ class Hub : ApplicationContext {
             try{Window.BeginInvoke((Action)delegate{
                 if(closing)return;
                 LastPoll=Now;
+                if(scan){Extra=extra;nextScan=Now+60;}
                 var alerts=new List<string>();
                 for(int i=0;i<3;i++){
                     var d=Devices[i];

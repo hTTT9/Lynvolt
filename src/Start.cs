@@ -8,6 +8,8 @@ class Start {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [STAThread] static void Main(string[] args){
         SetProcessDPIAware();
+        int pid;
+        if(args.Length==2&&args[0]=="--replace"&&int.TryParse(args[1],out pid)){Updates.Replace(pid);return;}
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         if(Array.IndexOf(args,"--preview")>=0){
@@ -17,7 +19,7 @@ class Start {
                 sim.Devices[i].Apply(paths[i]!=null,n,power,Hub.Now,0);
             }
             sim.Started=true;sim.LastPoll=Hub.Now;
-            for(int j=0;j<6;j++){sim.Window.Tab=j;sim.Window.Render("panel"+j+".png");}
+            for(int j=0;j<7;j++){sim.Window.Tab=j;sim.Window.Render("panel"+j+".png");}
             sim.Widget.Render("widget.png");return;
         }
         bool first;
@@ -28,6 +30,7 @@ class Start {
             }
             var hub=new Hub(false);
             if(Array.IndexOf(args,"--show")>=0)hub.Open(0);
+            if(args.Length==2&&args[0]=="--updated")Updates.Ready(args[1]);
             Application.Run(hub);
         }
     }

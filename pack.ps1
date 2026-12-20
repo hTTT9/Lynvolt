@@ -1,4 +1,4 @@
-param([string]$Tag)
+﻿param([string]$Tag)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 & .\tests.ps1
@@ -14,7 +14,7 @@ if (!$notes){throw 'Empty release notes'}
 $notes += [Environment]::NewLine + [Environment]::NewLine + (Get-Content INSTALL.txt -Encoding UTF8 -Raw)
 $notes | Set-Content -Encoding UTF8 dist\notes.md
 $zip="dist\Lynvolt-$version.zip"
-Compress-Archive -LiteralPath $exe.FullName,"$PSScriptRoot\INSTALL.txt","$PSScriptRoot\README.md" -DestinationPath $zip -Force
+Compress-Archive -LiteralPath $exe.FullName,"$PSScriptRoot\INSTALL.txt","$PSScriptRoot\README.md","$PSScriptRoot\assets" -DestinationPath $zip -Force
 $files=@($exe.FullName,$zip)
 $files | ForEach-Object {
     (Get-FileHash $_ -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+(Split-Path $_ -Leaf)

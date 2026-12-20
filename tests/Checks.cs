@@ -57,6 +57,18 @@ class Checks {
         Check(Dock.Offset(60,0,500,-30,100,1).Equals(new System.Drawing.Point(100,-8)),"drag limits");
         Check(Dock.Offset(60,0,10,0,0,1).X==60,"no room");
         Check(Radio.MouseValue(new byte[]{0,161,0,2,2,0,131,1,37})==37,"Maya X USB capture");
+        Check(SystemBattery.Valid(3,1,0)&&SystemBattery.Valid(3,1,100),"system battery range");
+        Check(!SystemBattery.Valid(3,1,255)&&!SystemBattery.Valid(4,2,70),"system battery sentinel");
+        var release=new Updates.Release{tag_name="v3.10.0"};
+        Check(Updates.Parse(release)>new Version(3,9,9),"numeric release order");
+        foreach(string tag in new[]{"3.4.0","v3.4.0-beta","v3.4","v3.4.0.1"}){
+            release.tag_name=tag;bool bad=false;
+            try{Updates.Parse(release);}catch(System.IO.InvalidDataException){bad=true;}
+            Check(bad,"reject "+tag);
+        }
+        var asset=new Updates.Asset{size=3,digest="sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"};
+        Check(Updates.Matches(asset,Encoding.ASCII.GetBytes("abc")),"release digest");
+        Check(!Updates.Matches(asset,Encoding.ASCII.GetBytes("abd")),"tampered download");
         Console.WriteLine("{0} passed",count);
     }
 }

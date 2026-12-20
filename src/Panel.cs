@@ -6,13 +6,14 @@ using System.Linq;
 namespace Lynvolt {
 class Panel:Surface {
     public int Tab;
-    int Hours=24;
+    int Hours=24,page;
     public Panel(Hub hub):base(hub,516,586){
         StartPosition=FormStartPosition.CenterScreen;
         FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
     }
     protected override int Hit(int x,int y){
         if(x<0||y<0||x>=W||y>=H)return 0;
+        if(y<68&&x>=248&&x<410&&Tab==0)return 25;
         if(y<68)return x>=464?1:x>=418?2:0;
         if(y>=72&&y<116&&x>=22&&x<494)return x<179?3:x<336?4:5;
         if(Tab==0){
@@ -45,7 +46,12 @@ class Panel:Surface {
             if(y>=132&&y<181)return 90+(x-22)/158;
             if(y>=523&&y<572)return 93;
         }
-        if(Tab==2&&x>=66&&x<450&&y>=425&&y<484)return 50;
+        if(Tab==6&&y>=520&&x>=22&&x<494)return x<153?26:x>360?27:93;
+        if(Tab==2&&x>=40&&x<476){
+            if(y>=317&&y<370)return 51;
+            if(y>=415&&y<470)return 52;
+            if(y>=482&&y<535)return 50;
+        }
         return 0;
     }
     protected override void Clicked(int id){
@@ -59,6 +65,11 @@ class Panel:Surface {
         if(id==33)Tab=3;
         if(id==34)Tab=4;
         if(id==24)Tab=5;
+        if(id==25){Tab=6;page=0;h.Poll(true);}
+        if(id==26&&page>0)page--;
+        if(id==27&&h.Extra!=null&&(page+1)*5<h.Extra.Length)page++;
+        if(id==51){h.CheckUpdates=!h.CheckUpdates;}
+        if(id==52)h.Update.Check(true);
         if(id>=90&&id<=92)h.Selected=id-90;
         if(id==93)Tab=0;
         if(id>=80&&id<=89){
@@ -81,20 +92,25 @@ class Panel:Surface {
         if(id==31)h.Auto=!h.Auto;
         if(id==32){h.Quit();return;}
         if(id>=40&&id<=44)h.Threshold=new[]{0,5,10,15,20}[id-40];
-        if(id==50)Process.Start(new ProcessStartInfo("https://github.com/hTTT9"){UseShellExecute=true});
+        if(id==50)Process.Start(new ProcessStartInfo(Updates.Repo+"/releases"){UseShellExecute=true});
         h.Bars.Refresh();h.Save();Invalidate();
     }
     protected override void PaintContent(){
         g.DrawImage(logo,19,12,46,46);Txt("Lynvolt",71,33,150,25,White,true);
+        if(Tab==0){
+            Box(Hot==25?LineColor:Card,248,17,162,35,11);
+            Txt("Ещё устройства  ›",248,34,162,14,Mint,true,1);
+        }
+        if(h.Update.Available!=null)Box(Gold,473,81,8,8,4);
         if(Hot==1||Hot==2)Box(LineColor,Hot==1?464:418,15,36,36,10);
         Stroke(Soft,1.6f,430,34,442,34);Stroke(White,1.6f,477,28,488,39);Stroke(White,1.6f,488,28,477,39);
         Box(C(0x191d39),22,72,472,44,13);
         for(int i=0;i<3;i++){
             int x=25+i*156;
-            if((Tab==5?0:Tab>=3?1:Tab)==i||Hot==i+3)Box((Tab==5?0:Tab>=3?1:Tab)==i?C(0x343960):C(0x242946),x,75,154,38,10);
-            Txt(new[]{"Устройства","Настройки","О Lynvolt"}[i],x,93,154,15,(Tab==5?0:Tab>=3?1:Tab)==i?White:Soft,true,1);
+            if((Tab>=5?0:Tab>=3?1:Tab)==i||Hot==i+3)Box((Tab>=5?0:Tab>=3?1:Tab)==i?C(0x343960):C(0x242946),x,75,154,38,10);
+            Txt(new[]{"Устройства","Настройки","О Lynvolt"}[i],x,93,154,15,(Tab>=5?0:Tab>=3?1:Tab)==i?White:Soft,true,1);
         }
-        if(Tab==0)Overview();else if(Tab==1)Settings();else if(Tab==3)Placement();else if(Tab==4)StylePage();else if(Tab==5)Stats();else About();
+        if(Tab==0)Overview();else if(Tab==1)Settings();else if(Tab==3)Placement();else if(Tab==4)StylePage();else if(Tab==5)Stats();else if(Tab==6)More();else About();
     }
     void Overview(){
         for(int i=0;i<3;i++){
@@ -278,23 +294,38 @@ class Panel:Surface {
         Txt("Оценка по темпу изменения заряда без долгих пауз",22,495,472,14,Soft,false,1);
         Box(Mint,22,525,472,44,12);Txt("К устройствам",22,546,472,16,Bg,true,1);
     }
-    void About(){
-        Box(Card,22,134,472,420,21);
-        using(var clip=Round(22,134,472,420,21)){
-            var saved=g.Save();g.SetClip(clip);
-            for(int j=0;j<7;j++){
-                using(var p=new Pen(Color.FromArgb(48-j*5,j%2==0?Lilac:Mint),1.4f))
-                    g.DrawEllipse(p,158-24*j,167-15*j,200+48*j,124+30*j);
+    void More(){
+        Txt("Устройства Windows",24,158,460,21,White,true);
+        Txt("Заряд по данным системы, включая Bluetooth",24,189,464,15,Soft);
+        var list=h.Extra;
+        if(list==null||list.Length==0){
+            Box(Card,22,226,472,225,18);
+            Txt(list==null?"Ошибка чтения данных Windows":"Нет дополнительных показаний",22,305,472,18,White,true,1);
+            Txt("Windows должна сообщать заряд устройства.",22,347,472,15,Soft,false,1);
+            Txt("Обновление примерно раз в минуту.",22,378,472,15,Soft,false,1);
+        }else{
+            page=Math.Min(page,(list.Length-1)/5);
+            for(int i=0;i<5&&page*5+i<list.Length;i++){
+                Box(Card,22,212+60*i,472,52,13);
+                Txt(list[page*5+i],40,237+60*i,438,16,Mint,true);
             }
-            g.Restore(saved);
         }
-        g.DrawImage(logo,196,165,124,124);
-        Txt("Lynvolt",34,324,448,34,White,true,1);
-        Txt("Версия 3.3.0",34,360,448,15,Lilac,true,1);
-        Txt("Монитор заряда беспроводных устройств",28,396,460,16,Soft,false,1);
-        Box(Hot==50?C(0x91f7ef):Mint,66,425,384,56,15);
-        Txt("github.com/hTTT9   ↗",66,452,384,18,Bg,true,1);
-        Txt("© 2026  hTTT9",34,519,448,14,Soft,true,1);
+        Txt("‹ Назад",22,548,131,15,page>0?Mint:Soft,true,1);
+        Box(Card,155,525,205,45,11);Txt("К устройствам",155,547,205,15,White,true,1);
+        Txt("Далее ›",360,548,134,15,list!=null&&(page+1)*5<list.Length?Mint:Soft,true,1);
+    }
+    void About(){
+        Box(Card,22,134,472,419,21);
+        g.DrawImage(logo,213,147,90,90);
+        Txt("Lynvolt  "+Updates.Current,30,257,456,24,White,true,1);
+        Txt("© 2026  hTTT9",32,293,452,14,Soft,true,1);
+        Txt("Проверять обновления автоматически",45,343,366,16,White,true);
+        Box(h.CheckUpdates?Mint:LineColor,422,330,48,27,14);
+        Box(h.CheckUpdates?Bg:Soft,h.CheckUpdates?446:425,333,21,21,11);
+        Txt(h.Update.Status,32,390,452,15,Lilac,true,1);
+        Box(h.Update.Busy?Soft:Mint,46,417,424,50,14);
+        Txt(h.Update.Busy?"Подождите…":h.Update.Available==null?"Проверить обновления":"Обновить до "+h.Update.Available.tag_name,46,441,424,16,Bg,true,1);
+        Txt("Что нового на GitHub  ↗",46,506,424,16,White,true,1);
     }
 }
 }
